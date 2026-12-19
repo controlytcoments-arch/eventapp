@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>EventApp</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="wrap top-row">
+    <div class="logo">E</div>
+    <div class="brand">EventApp</div>
+    <span id="role-pill" class="role-pill hidden"></span>
+    <button class="icon-btn" id="btn-notif" type="button" aria-label="Benachrichtigungen">
+      🔔<span id="notif-dot" class="badge-dot hidden">0</span>
+    </button>
+    <button class="btn btn-primary btn-sm" id="btn-auth" type="button">Login</button>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<nav id="bottomnav" aria-label="Hauptnavigation">
+  <div class="nav-grid">
+    <button class="nav-btn" type="button" data-nav="events">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>Events
+    </button>
+    <button class="nav-btn" type="button" data-nav="bookings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v12H4z"/><path d="M4 10h16M9 6v12"/></svg>Tickets
+    </button>
+    <button class="nav-btn" type="button" data-nav="manage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Verwalten
+    </button>
+    <button class="nav-btn" type="button" data-nav="admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Admin
+    </button>
+    <button class="nav-btn" type="button" data-nav="profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profil
+    </button>
+  </div>
+</nav>
+
+<div id="modal-root"></div>
+<div id="toast-root" role="status" aria-live="polite"></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
