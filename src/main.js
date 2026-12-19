@@ -1139,7 +1139,7 @@ document.body.addEventListener('click', async (e) => {
           p_note: d.note||'', p_custom_answer: d.answer||'',
         });
         if (error) { showErr('book-err', fmtErr(error)); return toast(fmtErr(error),'err'); }
-        toast(data.status==='confirmed'?`Gebucht: ${data.ticket_code}`:data.status==='pending_approval'?'Anfrage gesendet':'Auf Warteliste gesetzt','ok');
+        toast(data.status==='confirmed'?`Gebucht: ${data.ticket_code}`:data.status==='awaiting_payment'?'Reserviert - Zahlung noch offen (kein Ticket vor Bezahlung)':data.status==='pending_approval'?'Anfrage gesendet':'Auf Warteliste gesetzt','ok');
         await loadData(true);
         await refreshDetailModal(id);
       } finally { if (btn && document.body.contains(btn)) { btn.disabled=false; } }
