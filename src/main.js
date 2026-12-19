@@ -63,7 +63,7 @@ const countdown = (iso) => {
 
 const coverStyle = (ev) => {
   const url = safeUrl(ev?.image_url);
-  if (url) return `background-image:url("${esc(url)}")`;
+  if (url) return `background-image:url('${esc(url)}')`;
   return `background:${GRADIENTS[ev?.category] || GRADIENTS.Community}`;
 };
 
@@ -88,6 +88,7 @@ const formatErr = (err) => {
 
 const state = {
   loading: true,
+  savingEvent: false,
   loadSeq: 0,
   deepLinkHandled: false,
   view: 'events',
@@ -115,7 +116,6 @@ const state = {
   attendeeEventId: null,
 };
 
-// Gespeichertes Theme sofort anwenden
 if (localStorage.getItem('ea_dark') === '1') document.body.classList.add('dark');
 document.body.dataset.accent = localStorage.getItem('ea_accent') || 'indigo';
 
@@ -469,11 +469,12 @@ function renderEventsResultsOnly() {
 function renderEvents() {
   const featured = state.events.find((e) => e.status === 'published' && new Date(e.starts_at).getTime() > Date.now());
   const canCreate = state.profile && ['organizer', 'admin'].includes(state.profile.role);
+  const featUrl = safeUrl(featured?.image_url);
 
   viewEl.innerHTML = `
     ${renderProfileWarning()}
     ${featured ? `
-      <div class="hero" style="${safeUrl(featured.image_url) ? `background-image:url("${esc(safeUrl(featured.image_url))}")` : ''}">
+      <div class="hero" style="${featUrl ? `background-image:url('${esc(featUrl)}')` : ''}">
         <span class="hero-kicker">🔥 Nächstes Highlight · ${countdown(featured.starts_at)}</span>
         <h2>${esc(featured.title)}</h2>
         <div class="small" style="opacity:.92;margin-bottom:.85rem">📅 ${fmtDate(featured.starts_at)} · 📍 ${esc(featured.location)} · ${fmtPrice(featured.price_cents)}</div>
@@ -798,7 +799,7 @@ function openEventFormModal(ev = null) {
       <label class="small muted">Titel (min. 3 Zeichen)<input class="input" name="title" maxlength="120" value="${esc(ev?.title || '')}" placeholder="z. B. Sommer-Party Berlin"></label>
       <div class="stack" style="gap:.35rem">
         <span class="small muted">Cover-Bild wählen (oder eigene URL unten)</span>
-        <div class="preset-grid">${COVER_PRESETS.map((p) => `<button type="button" class="preset-dot ${curImg === p.url ? 'active' : ''}" data-preset-url="${esc(p.url)}" title="${p.label}" style="${p.url ? `background-image:url("${esc(p.url)}")` : `background:${p.style}`}"></button>`).join('')}</div>
+        <div class="preset-grid">${COVER_PRESETS.map((p) => `<button type="button" class="preset-dot ${curImg === p.url ? 'active' : ''}" data-preset-url="${esc(p.url)}" title="${esc(p.label)}" style="${p.url ? `background-image:url('${esc(p.url)}')` : `background:${p.style}`}"></button>`).join('')}</div>
         <input class="input" name="image_url" type="text" placeholder="Optional: eigene Bild-URL (https://…)" value="${esc(curImg)}">
       </div>
       <label class="small muted">Beschreibung<textarea class="input" name="description" rows="3" placeholder="Was erwartet die Gäste?">${esc(ev?.description || '')}</textarea></label>
@@ -817,7 +818,7 @@ function openEventFormModal(ev = null) {
         <label class="small muted">Preis (€)<input class="input" name="price" type="text" inputmode="decimal" placeholder="0 oder 9,99" value="${priceDisplay}"></label>
       </div>
       <div id="ev-form-err" class="alert alert-err hidden"></div>
-      <button class="btn btn-primary" type="submit">${ev ? 'Änderungen speichern' : 'Event veröffentlichen'}</button>
+      <button id="event-save-btn" class="btn btn-primary" type="button" data-action="save-event">${ev ? 'Änderungen speichern' : 'Event veröffentlichen'}</button>
     </form>`);
 }
 
@@ -832,6 +833,83 @@ function updateEventPreview(form) {
   if (pt) pt.textContent = title;
   if (pc) pc.textContent = cat;
   if (pv) pv.style.cssText = `${coverStyle({ category: cat, image_url: img })};border-radius:.95rem;height:130px;margin-bottom:.9rem`;
+}
+
+async function saveEventForm() {
+  if (state.savingEvent) return;
+  const f = document.getElementById('event-form');
+  if (!f) return;
+  const btn = document.getElementById('event-save-btn');
+  const d = Object.fromEntries(new FormData(f).entries());
+  const origLabel = d.id ? 'Änderungen speichern' : 'Event veröffentlichen';
+
+  hideModalErr('ev-form-err');
+  const fail = (msg) => {
+    console.error('EVENT SAVE FAIL:', msg);
+    showModalErr('ev-form-err', msg);
+    toast(msg, 'err');
+  };
+
+  if (!state.user) return fail('Bitte zuerst einloggen.');
+  if (state.profileMissing) return fail('Dein Profil fehlt in public.profiles. Bitte Admin-Insert-SQL in Supabase ausführen.');
+  if (!['organizer', 'admin'].includes(state.profile?.role)) {
+    return fail(`Deine Rolle ist aktuell "${state.profile?.role || 'unbekannt'}". Nur "organizer" oder "admin" dürfen Events anlegen.`);
+  }
+
+  const title = (d.title || '').trim();
+  if (title.length < 3 || title.length > 120) return fail('Titel muss zwischen 3 und 120 Zeichen lang sein.');
+
+  const location = (d.location || '').trim();
+  if (!location) return fail('Bitte einen Ort oder Link angeben.');
+
+  const dtObj = new Date(d.startsAt);
+  if (!d.startsAt || Number.isNaN(dtObj.getTime())) return fail('Bitte gültiges Datum & Uhrzeit angeben.');
+
+  const cap = Math.floor(Number(d.capacity));
+  if (!Number.isFinite(cap) || cap < 1 || cap > 100000) return fail('Kapazität muss zwischen 1 und 100.000 liegen.');
+
+  const priceNum = parsePriceEuro(d.price);
+  if (!Number.isFinite(priceNum) || priceNum < 0) return fail('Ungültiger Preis (z. B. 0 oder 9,99).');
+
+  const imgUrl = (d.image_url || '').trim();
+  if (imgUrl && !/^https?:\/\//i.test(imgUrl)) return fail('Bild-URL muss mit https:// oder http:// beginnen (oder leer lassen).');
+
+  const payload = {
+    title,
+    description: (d.description || '').trim(),
+    category: d.category || 'Community',
+    status: d.status || 'published',
+    location,
+    starts_at: dtObj.toISOString(),
+    capacity: cap,
+    price_cents: Math.max(0, Math.round(priceNum * 100)),
+    image_url: imgUrl || null,
+  };
+
+  state.savingEvent = true;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Speichere…'; }
+  try {
+    const { data: saved, error } = d.id
+      ? await supabase.from('events').update(payload).eq('id', d.id).select()
+      : await supabase.from('events').insert({ ...payload, created_by: state.user.id }).select();
+    console.log('EVENT SAVE:', { saved, error, role: state.profile?.role, uid: state.user.id });
+    if (error) return fail(formatErr(error));
+    if (!saved || !saved.length) {
+      return fail('Server hat keinen Datensatz zurückgegeben – prüfe deine Rolle & RLS-Policies in Supabase.');
+    }
+    closeModal();
+    toast(d.id ? 'Event aktualisiert!' : 'Event veröffentlicht! 🎉', 'ok');
+    state.view = 'manage';
+    await loadData();
+  } catch (err) {
+    fail(formatErr(err));
+  } finally {
+    state.savingEvent = false;
+    if (btn && document.body.contains(btn)) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
 }
 
 function renderAttendeesTable() {
@@ -892,7 +970,7 @@ async function openAttendeesModal(eventId) {
   renderAttendeesTable();
 }
 
-// Navigation & Events
+// Navigation & globale Listener
 document.getElementById('bottomnav').addEventListener('click', (e) => {
   const b = e.target.closest('[data-nav]');
   if (!b) return;
@@ -986,6 +1064,7 @@ document.body.addEventListener('click', async (e) => {
 
   try {
     if (a === 'reload') await loadData();
+    else if (a === 'save-event') await saveEventForm();
     else if (a === 'print') window.print();
     else if (a === 'cat') {
       state.cat = el.dataset.val;
@@ -1146,6 +1225,11 @@ document.body.addEventListener('click', async (e) => {
 document.body.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  if (f.id === 'event-form') {
+    await saveEventForm();
+    return;
+  }
+
   const d = Object.fromEntries(new FormData(f).entries());
   const btn = f.querySelector('button[type="submit"]');
   const origLabel = btn ? btn.textContent : '';
@@ -1200,54 +1284,6 @@ document.body.addEventListener('submit', async (e) => {
       if (error) throw error;
       toast('Bewertung gepostet!', 'ok');
       await openDetailModal(f.dataset.id);
-    } else if (f.id === 'event-form') {
-      hideModalErr('ev-form-err');
-      const fail = (msg) => {
-        showModalErr('ev-form-err', msg);
-        toast(msg, 'err');
-      };
-      if (!state.user) return fail('Bitte zuerst einloggen.');
-      if (state.profileMissing) return fail('Dein Profil fehlt in public.profiles. Bitte Admin-Insert-SQL in Supabase ausführen.');
-      if (!['organizer', 'admin'].includes(state.profile?.role)) {
-        return fail(`Deine aktuelle Rolle ist "${state.profile?.role || 'unbekannt'}". Nur "organizer" oder "admin" dürfen Events anlegen.`);
-      }
-      const title = (d.title || '').trim();
-      if (title.length < 3 || title.length > 120) return fail('Titel muss zwischen 3 und 120 Zeichen lang sein.');
-      const location = (d.location || '').trim();
-      if (!location) return fail('Bitte einen Ort oder Link angeben.');
-      const dtObj = new Date(d.startsAt);
-      if (!d.startsAt || Number.isNaN(dtObj.getTime())) return fail('Bitte gültiges Datum & Uhrzeit angeben.');
-      const cap = Math.floor(Number(d.capacity));
-      if (!Number.isFinite(cap) || cap < 1 || cap > 100000) return fail('Kapazität muss zwischen 1 und 100.000 liegen.');
-      const priceNum = parsePriceEuro(d.price);
-      if (!Number.isFinite(priceNum) || priceNum < 0) return fail('Ungültiger Preis (z. B. 0 oder 9,99).');
-      const imgUrl = (d.image_url || '').trim();
-      if (imgUrl && !/^https?:\/\//i.test(imgUrl)) return fail('Bild-URL muss mit https:// oder http:// beginnen (oder leer lassen).');
-
-      const payload = {
-        title,
-        description: (d.description || '').trim(),
-        category: d.category || 'Community',
-        status: d.status || 'published',
-        location,
-        starts_at: dtObj.toISOString(),
-        capacity: cap,
-        price_cents: Math.max(0, Math.round(priceNum * 100)),
-        image_url: imgUrl || null,
-      };
-      if (btn) { btn.disabled = true; btn.textContent = '⏳ Speichere…'; }
-      const { data: saved, error } = d.id
-        ? await supabase.from('events').update(payload).eq('id', d.id).select()
-        : await supabase.from('events').insert({ ...payload, created_by: state.user.id }).select();
-      console.log('EVENT SAVE:', { saved, error, role: state.profile?.role, uid: state.user.id });
-      if (error) return fail(formatErr(error));
-      if (!saved || !saved.length) {
-        return fail('Server hat keinen Datensatz zurückgegeben – prüfe deine Rolle & RLS-Policies in Supabase.');
-      }
-      closeModal();
-      toast(d.id ? 'Event aktualisiert!' : 'Event veröffentlicht! 🎉', 'ok');
-      state.view = 'manage';
-      await loadData();
     } else if (f.id === 'checkin-form') {
       const code = (d.code || '').trim();
       if (!code) throw new Error('Bitte einen Ticket-Code eingeben.');
