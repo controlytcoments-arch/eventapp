@@ -1,4 +1,4 @@
-js
+
 import { supabase, signInWithGoogle, callServerApi } from './supabaseClient.js';
 
 // SVG Vector Icons (keine Emojis!)
