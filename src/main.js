@@ -167,7 +167,6 @@ function updateChrome(){
   document.getElementById('banner-root').innerHTML=state.announcements.filter(a=>a.is_active).slice(0,1).map(a=>`<div class="sys-banner ${esc(a.level)}">${esc(a.title)}: ${esc(a.body)}</div>`).join('');
 }
 
-// VOLLES REALTIME AUF ALLEN TABELLEN (nie wieder Reload für Scanner/Co-Host/Rechte/Freigaben!)
 let rtCh=null,rtTm=null;
 const sched=()=>{clearTimeout(rtTm);rtTm=setTimeout(()=>loadData(true),180);};
 function initRT(){
@@ -349,7 +348,7 @@ function renderAdmin(na){
   const users=a.profiles.filter(p=>!state.userQ||`${p.display_name} ${p.role} ${p.handle||''}`.toLowerCase().includes(state.userQ.toLowerCase()));
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="row between wrap-row"><h2 style="margin:0">Admin Command Center</h2>${hasPerm('manage_roles')?`<button class="btn btn-acc btn-sm" type="button" data-action="create-user">${ic('userPlus',13)} User anlegen</button>`:''}</div>
-    <div class="tabs">${[['overview','Übersicht'],['approvals',`Freigaben (${pendEvs.length})`],['users','User & Rechte'],['wallet',`Guthaben (${pendTu.length})`],['members',`Memberships (${pendMem.length})`],['payments',`Zahlungen (${a.payments.length})`],['support',`Support (${a.tickets.filter(t=>t.status!=='closed').length})`],['mod','Chat & Filter'],['roles','Rollen']].map(([k,l])=>`<button class="${state.adminTab===k?'active':''}" type="button" data-action="atab" data-val="${k}">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['overview','Übersicht'],['approvals',`Freigaben (${pendEvs.length})`],['users','User & Rechte'],['wallet',`Guthaben (${pendTu.length})`],['members',`Memberships (${pendMem.length})`],['payments',`Zahlungen (${a.payments.length})`],['support',`Support (${a.tickets.filter(t=>t.status!=='closed').length})`],['mod','Chat & Filter'],['announce','Ankündigungen'],['roles','Rollen']].map(([k,l])=>`<button class="${state.adminTab===k?'active':''}" type="button" data-action="atab" data-val="${k}">${l}</button>`).join('')}</div>
     ${state.adminTab==='overview'?`<div class="grid-kpi"><div class="card pad"><div class="xs muted">Benutzer</div><div class="kpi-val">${a.profiles.length}</div></div><div class="card pad"><div class="xs muted">Events gesamt</div><div class="kpi-val">${state.events.length}</div></div><div class="card pad"><div class="xs muted">Warten auf Freigabe</div><div class="kpi-val">${pendEvs.length}</div></div><div class="card pad"><div class="xs muted">Word-Strikes</div><div class="kpi-val">${a.wordLogs.length}</div></div></div>`
     :state.adminTab==='approvals'?`<div class="card pad stack"><h3 style="margin:0">Event-Freigaben (${pendEvs.length})</h3>
       ${pendEvs.map(ev=>`<div class="card pad stack" style="background:var(--surface-2)"><div class="row between wrap-row"><div><strong>${esc(ev.title)}</strong> <span class="tag tag-soft">${esc(ev.category)}</span><div class="xs muted">Von: ${esc(state.pp[ev.created_by]?.display_name||ev.created_by)} · ${fmtDate(ev.starts_at)} · ${esc(ev.location)} · ${fmtPrice(ev.price_cents)}</div><div class="small" style="margin-top:.25rem">${esc(ev.description||'Keine Beschreibung')}</div></div><div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-ev" data-id="${ev.id}" data-ok="1">${ic('check',13)} Freigeben</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-ev" data-id="${ev.id}" data-ok="0">${ic('x',13)} Ablehnen</button></div></div></div>`).join('')||'<div class="small muted">Keine offenen Event-Freigaben.</div>'}
@@ -362,7 +361,7 @@ function renderAdmin(na){
     </div>`
     :state.adminTab==='members'?`<div class="stack"><div class="card pad stack"><h3 style="margin:0">Offene Anträge</h3>${a.memReqs.map(m=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(state.pp[m.user_id]?.display_name||m.user_id)}</strong> → <span class="tag tag-soft">${esc(state.plans.find(x=>x.id===m.plan_id)?.name||'?')}</span> <span class="status-pill s-${m.status}">${esc(m.status)}</span></div>${m.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="30">30T</button><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="365">1J</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="0" data-days="0">Nein</button></div>`:''}</div>`).join('')||'<div class="small muted">Leer</div>'}</div><div class="card pad stack"><h3 style="margin:0">Aktive Mitglieder</h3>${a.profiles.filter(p=>p.membership_tier&&p.membership_tier!=='free').map(p=>`<div class="row between"><span><strong>${esc(p.display_name)}</strong> · <span class="tag tag-acc">${esc(p.membership_tier)}</span></span><button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Entfernen</button></div>`).join('')||'<div class="small muted">Keine</div>'}</div></div>`
     :state.adminTab==='payments'?`<div class="card pad stack">${a.payments.map(p=>`<div class="row between wrap-row"><span>${esc(p.event_title)} · ${esc(p.display_name)} · <strong>${fmtEur(p.total_cents)}</strong></span><button class="btn btn-ok btn-sm" type="button" data-action="mark-paid" data-id="${p.id}">Bezahlt</button></div>`).join('')||'<div class="small muted">Keine offenen Zahlungen.</div>'}</div>`
-    :state.adminTab==='support'?`<div class="card pad stack">${a.tickets.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(t.subject)}</strong> <span class="tag tag-soft">${esc(t.category)}</span> <span class="status-pill s-${t.status}">${esc(t.status)}</span></div><button class="btn btn-primary btn-sm" type="button" data-action="open-ticket" data-id="${t.id}">Chat</button></div>`).join('')||'<div class="small muted">Leer</div>'}</div>`
+    :state.adminTab==='support'?`<div class="card pad stack">${a.tickets.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(t.subject)}</strong> <span class="tag tag-soft">${esc(t.category)}</span> <span class="status-pill s-${t.priority}">${esc(t.priority)}</span> <span class="status-pill s-${t.status}">${esc(t.status)}</span></div><button class="btn btn-primary btn-sm" type="button" data-action="open-ticket" data-id="${t.id}">Chat &amp; Status</button></div>`).join('')||'<div class="small muted">Leer</div>'}</div>`
     :state.adminTab==='mod'?`<div class="stack">
       <form id="chat-ctrl-form" class="card pad stack" novalidate>
         <h3 style="margin:0">Globale Chat- &amp; Inhaltssteuerung</h3>
@@ -377,6 +376,17 @@ function renderAdmin(na){
       </form>
       <div class="card pad stack"><h3 style="margin:0">Wortfilter (Auto-Ban &gt;3x)</h3><form id="bw-form" class="row" novalidate><input class="input" name="word" placeholder="Wort sperren..."><button class="btn btn-primary btn-sm" type="submit">+</button></form><div class="row wrap-row">${a.words.map(w=>`<span class="tag tag-soft">${esc(w.word)} <button class="link-btn" type="button" data-action="del-bw" data-id="${w.id}">${ic('x',11)}</button></span>`).join('')}</div></div>
       <div class="card pad stack"><h3 style="margin:0">Verstöße &amp; Auto-Bans</h3>${a.wordLogs.map(l=>`<div class="xs" style="border-bottom:1px solid var(--line);padding:.3rem 0"><strong>${esc(state.pp[l.user_id]?.display_name||l.user_id)}</strong> · <code>${esc(l.word)}</code> · Strike ${l.strikes_after}/3 ${l.auto_banned?'<span class="status-pill s-cancelled">AUTO-BAN</span>':''}</div>`).join('')||'<div class="small muted">Keine.</div>'}</div>
+    </div>`
+    :state.adminTab==='announce'?`<div class="stack">
+      <form id="ann-form" class="card pad stack" novalidate>
+        <h3 style="margin:0">Neue globale Ankündigung</h3>
+        <input class="input" name="title" placeholder="Titel">
+        <textarea class="input" name="body" rows="2" placeholder="Nachricht für alle Nutzer..."></textarea>
+        <div class="row"><select name="level" style="width:150px"><option value="info">Info</option><option value="warn">Warnung</option><option value="critical">Kritisch</option></select><button class="btn btn-acc btn-sm" type="submit">${ic('megaphone',13)} Veröffentlichen</button></div>
+      </form>
+      <div class="card pad stack"><h3 style="margin:0">Alle Ankündigungen (${state.announcements.length})</h3>
+        ${state.announcements.map(x=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(x.title)}</strong> <span class="status-pill s-${x.is_active?'published':'draft'}">${x.is_active?'Aktiv':'Aus'}</span> <span class="tag tag-soft">${esc(x.level)}</span><div class="xs muted">${esc(x.body)}</div></div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="tog-ann" data-id="${x.id}" data-on="${x.is_active}">${x.is_active?'Aus':'An'}</button><button class="btn btn-danger btn-sm" type="button" data-action="del-ann" data-id="${x.id}">${ic('trash',12)}</button></div></div>`).join('')||'<div class="small muted">Keine Ankündigungen.</div>'}
+      </div>
     </div>`
     :`<div class="stack"><div class="row between"><h3>Rollen</h3><button class="btn btn-primary btn-sm" type="button" data-action="new-role">+ Rolle</button></div>${state.roles.map(r=>`<div class="card pad row between"><strong>${esc(r.label)} (Rang ${r.rank})</strong><button class="btn btn-ghost btn-sm" type="button" data-action="edit-role" data-slug="${esc(r.slug)}">Bearbeiten</button></div>`).join('')}</div>`}
   </div>`;
@@ -561,7 +571,6 @@ function openEventEditor(ev=null){
   renderPromoChips();
 }
 
-// DIREKTER SPEICHERN-HANDLER (fixt "nachträglich ändern reagiert nicht"!)
 async function saveEventForm(){
   if(state.saving)return;
   const f=document.getElementById('ev-form');if(!f)return;
@@ -606,6 +615,7 @@ function openPlansModal(){const cur=state.profile?.membership_tier||'free';openM
 function openUserProfileModal(uid){const u=state.pp[uid];if(!u)return;const f=state.myFollows.has(uid),posts=state.posts.filter(p=>p.author_id===uid);openModal(`<div class="row between" style="margin-bottom:.75rem"><div class="row"><div class="avatar">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong><div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><p class="small">${esc(u.bio||'Keine Bio.')}</p>${state.user&&uid!==state.user.id?`<div class="row" style="margin-bottom:.7rem"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${uid}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-primary btn-sm" type="button" data-action="req-dm" data-id="${uid}">${ic('msg',13)} DM anfragen</button></div>`:''}<div class="stack">${posts.map(p=>`<div class="post-card"><div class="small">${esc(p.body)}</div></div>`).join('')||'<div class="xs muted">Keine Beiträge.</div>'}</div>`);}
 function openAdminUserModal(uid){
   const p=state.admin.profiles.find(x=>x.id===uid);if(!p)return;
+  const isSelf=p.id===state.user.id;
   const mutedUntil=p.muted_until?new Date(new Date(p.muted_until).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${esc(p.display_name)}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
     <form id="admin-user-form" data-id="${p.id}" class="stack" novalidate>
@@ -614,21 +624,50 @@ function openAdminUserModal(uid){
       <div class="card pad stack" style="background:var(--surface-2)">
         <div class="xs muted"><strong>Chat-Einschränkungen für diesen User</strong></div>
         <div class="row wrap-row">
-          <label class="toggle"><input type="checkbox" name="chat_restricted" ${p.chat_restricted?'checked':''}> Chat komplett sperren</label>
+          <label class="toggle"><input type="checkbox" name="chat_restricted" ${p.chat_restricted?'checked':''} ${isSelf?'disabled':''}> Chat komplett sperren${isSelf?' (nicht bei dir selbst)':''}</label>
           <label class="toggle"><input type="checkbox" name="can_use_event_chat" ${p.can_use_event_chat!==false?'checked':''}> Event-Chat erlaubt</label>
           <label class="toggle"><input type="checkbox" name="can_use_dm" ${p.can_use_dm!==false?'checked':''}> DMs erlaubt</label>
         </div>
       </div>
-      <div class="row wrap-row"><label class="toggle"><input type="checkbox" name="reset_perms"> Einzelrechte leeren</label><label class="toggle"><input type="checkbox" name="is_verified" ${p.is_verified?'checked':''}> Verifiziert</label><label class="toggle"><input type="checkbox" name="is_banned" ${p.is_banned?'checked':''}> Gesperrt</label></div>
+      <div class="row wrap-row"><label class="toggle"><input type="checkbox" name="reset_perms"> Einzelrechte leeren</label><label class="toggle"><input type="checkbox" name="is_verified" ${p.is_verified?'checked':''}> Verifiziert</label><label class="toggle"><input type="checkbox" name="is_banned" ${p.is_banned?'checked':''} ${isSelf?'disabled':''}> Gesperrt${isSelf?' (nicht bei dir selbst)':''}</label></div>
       <input class="input" name="ban_reason" placeholder="Sperrgrund" value="${esc(p.ban_reason||'')}">
       <div class="perm-grid">${PERM_DEFS.map(([k,l])=>{const ov=p.permissions?.[k];return `<div class="perm-row"><span>${l}</span><select name="perm_${k}"><option value="inherit" ${ov===undefined?'selected':''}>Standard</option><option value="true" ${ov===true?'selected':''}>Erlaubt</option><option value="false" ${ov===false?'selected':''}>Verweigert</option></select></div>`;}).join('')}</div>
-      <div class="row wrap-row"><button class="btn btn-primary btn-sm" type="submit">Speichern</button><button class="btn btn-ghost btn-sm" type="button" data-action="adj-bal" data-id="${p.id}">Guthaben +/-</button><button class="btn btn-ghost btn-sm" type="button" data-action="reset-strikes" data-id="${p.id}">Strikes reset</button>${p.membership_tier!=='free'?`<button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Membership wegnehmen</button>`:''}${p.id!==state.user.id?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">User löschen</button>`:''}</div>
+      <div class="row wrap-row"><button class="btn btn-primary btn-sm" type="submit">Speichern</button><button class="btn btn-ghost btn-sm" type="button" data-action="adj-bal" data-id="${p.id}">Guthaben +/-</button><button class="btn btn-ghost btn-sm" type="button" data-action="reset-strikes" data-id="${p.id}">Strikes reset</button>${p.membership_tier!=='free'?`<button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Membership wegnehmen</button>`:''}${!isSelf?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">User löschen</button>`:''}</div>
     </form>`);
 }
 async function refreshDmChat(rid){const box=document.getElementById('dm-box');if(!box)return;const{data}=await supabase.from('dm_messages').select('*').eq('request_id',rid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.sender_id===state.user.id?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
 async function openDmModal(rid){state.openDmId=rid;openModal(`<div class="row between" style="margin-bottom:.6rem"><h3 style="margin:0">Direktnachrichten</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div id="dm-box" class="chat-box" style="margin-bottom:.6rem"></div><form id="dm-form" data-id="${rid}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`);await refreshDmChat(rid);}
-async function refreshTicketChat(tid){const box=document.getElementById('sup-msgs');if(!box)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_internal?'internal':m.is_staff?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')} ${m.is_staff?'(Support)':''}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
-async function openTicketModal(tid){state.openTicketId=tid;const t=state.myTickets.find(x=>x.id===tid)||state.admin.tickets.find(x=>x.id===tid);if(!t)return;openModal(`<div class="row between" style="margin-bottom:.6rem"><h3 style="margin:0">${esc(t.subject)}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div id="sup-msgs" class="chat-box" style="margin-bottom:.6rem"></div><form id="sup-msg-form" data-id="${tid}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`);await refreshTicketChat(tid);}
+async function refreshTicketChat(tid){const box=document.getElementById('sup-msgs');if(!box)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_internal?'internal':m.is_staff?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')} ${m.is_internal?'(Intern)':m.is_staff?'(Support)':''}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
+async function openTicketModal(tid){
+  state.openTicketId=tid;
+  const t=state.myTickets.find(x=>x.id===tid)||state.admin.tickets.find(x=>x.id===tid);
+  if(!t)return;
+  const staff=hasPerm('manage_support');
+  openModal(`<div class="row between" style="margin-bottom:.65rem"><div><h3 style="margin:0">${esc(t.subject)}</h3><div class="xs muted">${esc(t.category)} · ${esc(t.priority)} · ${esc(t.status)}</div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
+    ${staff?`<div class="row wrap-row" style="margin-bottom:.65rem">
+      <select id="tk-status" data-id="${t.id}" style="width:auto">
+        <option value="open" ${t.status==='open'?'selected':''}>Offen (open)</option>
+        <option value="in_progress" ${t.status==='in_progress'?'selected':''}>In Bearbeitung (in_progress)</option>
+        <option value="waiting" ${t.status==='waiting'?'selected':''}>Wartet auf Antwort (waiting)</option>
+        <option value="closed" ${t.status==='closed'?'selected':''}>Geschlossen (closed)</option>
+      </select>
+      <select id="tk-prio" data-id="${t.id}" style="width:auto">
+        <option value="low" ${t.priority==='low'?'selected':''}>Niedrig (low)</option>
+        <option value="normal" ${t.priority==='normal'?'selected':''}>Normal (normal)</option>
+        <option value="high" ${t.priority==='high'?'selected':''}>Hoch (high)</option>
+        <option value="urgent" ${t.priority==='urgent'?'selected':''}>Dringend (urgent)</option>
+      </select>
+    </div>`:''}
+    <div id="sup-msgs" class="chat-box" style="margin-bottom:.65rem"></div>
+    <form id="sup-msg-form" data-id="${tid}" class="stack" novalidate>
+      <textarea class="input" name="body" rows="2" placeholder="Nachricht schreiben..."></textarea>
+      <div class="row between wrap-row">
+        ${staff?`<label class="toggle"><input type="checkbox" name="is_internal"> Interne Team-Notiz</label>`:'<span></span>'}
+        <button class="btn btn-acc btn-sm" type="submit">${ic('send',14)} Senden</button>
+      </div>
+    </form>`);
+  await refreshTicketChat(tid);
+}
 
 // LISTENERS
 document.getElementById('bottomnav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(!b)return;state.view=b.dataset.nav;render();scrollTo({top:0,behavior:'smooth'});});
@@ -640,7 +679,11 @@ document.body.addEventListener('input',e=>{
   if(e.target.id==='user-q'){state.userQ=e.target.value;renderAdmin(true);const x=document.getElementById('user-q');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}}
   if(e.target.id==='att-q'){state.attQ=e.target.value;renderAttTable();}
 });
-document.body.addEventListener('change',e=>{if(e.target.id==='att-status'){state.attStatus=e.target.value;renderAttTable();}});
+document.body.addEventListener('change',async e=>{
+  if(e.target.id==='att-status'){state.attStatus=e.target.value;renderAttTable();}
+  if(e.target.id==='tk-status'){const{error}=await supabase.from('support_tickets').update({status:e.target.value,updated_at:new Date().toISOString()}).eq('id',e.target.dataset.id);if(error)return toast(fmtErr(error),'err');toast('Ticket-Status gespeichert','ok');await loadData(true);}
+  if(e.target.id==='tk-prio'){const{error}=await supabase.from('support_tickets').update({priority:e.target.value,updated_at:new Date().toISOString()}).eq('id',e.target.dataset.id);if(error)return toast(fmtErr(error),'err');toast('Priorität gespeichert','ok');await loadData(true);}
+});
 
 document.body.addEventListener('click',async e=>{
   if(e.target.dataset.close)return closeModal();
@@ -666,6 +709,8 @@ document.body.addEventListener('click',async e=>{
     else if(a==='copy-wc'){try{await navigator.clipboard.writeText(el.dataset.code);toast('Code kopiert','ok');}catch{prompt('Code:',el.dataset.code);}}
     else if(a==='tog-wc'){await supabase.from('wallet_codes').update({is_active:el.dataset.on!=='true'}).eq('id',id);await loadData(true);}
     else if(a==='del-wc'){if(!confirm('Code löschen?'))return;await supabase.from('wallet_codes').delete().eq('id',id);await loadData(true);}
+    else if(a==='tog-ann'){const{error}=await supabase.from('announcements').update({is_active:el.dataset.on!=='true'}).eq('id',id);if(error)throw error;toast('Status aktualisiert','ok');await loadData(true);}
+    else if(a==='del-ann'){if(!confirm('Ankündigung löschen?'))return;const{error}=await supabase.from('announcements').delete().eq('id',id);if(error)throw error;toast('Gelöscht');await loadData(true);}
     else if(a==='rev-ev'){
       const ok=el.dataset.ok==='1',note=ok?'':(prompt('Ablehnungsgrund (optional):')||'');
       const{error}=await supabase.rpc('review_event',{p_event_id:id,p_approve:ok,p_note:note});
@@ -767,20 +812,22 @@ document.body.addEventListener('submit',async e=>{
       }).eq('id',1);
       if(error)throw error;toast('Chat-Regeln gespeichert','ok');await loadData(true);
     }
+    else if(f.id==='ann-form'){if(!d.title?.trim())throw new Error('Titel erforderlich.');const{error}=await supabase.from('announcements').insert({title:d.title.trim(),body:d.body||'',level:d.level||'info',is_active:true,created_by:state.user.id});if(error)throw error;f.reset();toast('Ankündigung veröffentlicht','ok');await loadData(true);}
     else if(f.id==='bw-form'){if(!d.word?.trim())return;await supabase.from('blocked_words').insert({word:d.word.trim().toLowerCase(),created_by:state.user.id});f.reset();await loadData(true);}
     else if(f.id==='appeal-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:'Einspruch',category:'appeal',priority:'high',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});await loadData(true);}
     else if(f.id==='ticket-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:d.subject.trim(),category:'general',priority:'normal',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});closeModal();await loadData(true);await openTicketModal(tk.id);}
-    else if(f.id==='sup-msg-form'){if(!d.body?.trim())return;const staff=hasPerm('manage_support');const{error}=await supabase.from('support_messages').insert({ticket_id:f.dataset.id,sender_id:state.user.id,body:d.body.trim(),is_staff:staff,is_internal:false});if(error)throw error;f.reset();if(f.dataset.banned==='1')await loadBanChat(f.dataset.id);else await refreshTicketChat(f.dataset.id);}
+    else if(f.id==='sup-msg-form'){if(!d.body?.trim())return;const staff=hasPerm('manage_support');const{error}=await supabase.from('support_messages').insert({ticket_id:f.dataset.id,sender_id:state.user.id,body:d.body.trim(),is_staff:staff,is_internal:staff&&!!f.elements.is_internal?.checked});if(error)throw error;f.reset();if(f.dataset.banned==='1')await loadBanChat(f.dataset.id);else await refreshTicketChat(f.dataset.id);}
     else if(f.id==='admin-user-form'){
+      const isSelf=f.dataset.id===state.user.id;
       const perms={};if(!f.elements.reset_perms?.checked){PERM_DEFS.forEach(([k])=>{const v=f.elements[`perm_${k}`]?.value;if(v==='true')perms[k]=true;else if(v==='false')perms[k]=false;});}
       const toIso=v=>v&&!Number.isNaN(new Date(v).getTime())?new Date(v).toISOString():null;
       const{error}=await supabase.rpc('admin_update_user',{
         p_user_id:f.dataset.id,p_role:d.role,p_permissions:perms,
-        p_is_banned:!!f.elements.is_banned?.checked,p_banned_until:null,
+        p_is_banned:!isSelf&&!!f.elements.is_banned?.checked,p_banned_until:null,
         p_ban_reason:d.ban_reason||'',p_muted_until:toIso(d.muted_until),
         p_is_verified:!!f.elements.is_verified?.checked,p_max_events:Number(d.max_events)||0,p_admin_notes:'',
         p_handle:d.handle||null,
-        p_chat_restricted:!!f.elements.chat_restricted?.checked,
+        p_chat_restricted:!isSelf&&!!f.elements.chat_restricted?.checked,
         p_can_use_event_chat:!!f.elements.can_use_event_chat?.checked,
         p_can_use_dm:!!f.elements.can_use_dm?.checked,
       });
