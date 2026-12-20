@@ -8,13 +8,10 @@ const I = {
   users:'<circle cx="9" cy="8" r="3"/><path d="M2 20c0-3 3-5 7-5s7 2 7 5"/><circle cx="17" cy="9" r="2.5"/>',
   userPlus:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',
   wallet:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h2M2 10h20"/>',
-  key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3"/>',
   bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>',
-  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   star:'<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>',
   share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
-  mapPin:'<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
   check:'<polyline points="20 6 9 17 4 12"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
   edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash:'<polyline points="3 6 5 6 21 6"/><path d="M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
@@ -25,7 +22,7 @@ const I = {
   crown:'<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-  qr:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+  qr:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>',
   send:'<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
   flag:'<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
   megaphone:'<path d="m3 11 18-5v12L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
@@ -40,6 +37,7 @@ const I = {
   life:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
   radio:'<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4"/>',
   poll:'<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="15" height="4" rx="1"/>',
+  camera:'<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
 };
 const ic=(n,s=15,fill='none')=>`<svg class="ico" viewBox="0 0 24 24" width="${s}" height="${s}" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]||''}</svg>`;
 const PERM_DEFS=[['create_events','Events erstellen'],['manage_all_events','Alle Events'],['feature_events','Highlights'],['moderate_comments','Moderation'],['checkin_tickets','Check-in'],['confirm_payments','Zahlungen/Guthaben'],['export_data','Export'],['ban_users','User sperren'],['mute_users','Stummschalten'],['send_announcements','Ankündigungen'],['manage_roles','Rollen/User/PW/Löschen'],['manage_support','Support-Desk'],['manage_memberships','Memberships'],['manage_paywall','Paywall'],['view_audit_logs','Audit-Logs'],['manage_settings','System'],['manage_polls','Umfragen'],['manage_blacklists','Wortfilter']];
@@ -54,6 +52,7 @@ const parseEuro=r=>{const c=String(r??'0').trim().replace(/\s+/g,'').replace(','
 const coverStyle=ev=>{const u=safeUrl(ev?.image_url);return u?`background-image:url('${esc(u)}')`:`background:linear-gradient(135deg,#0f172a,#4f46e5)`;};
 const fmtErr=e=>e?.message||String(e||'Fehler');
 const dlFile=(n,c,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:m}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);};
+const randCode=(prefix='SAVE')=>`${prefix}-${Math.random().toString(36).slice(2,6).toUpperCase()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
 
 const state={
   view:'events', q:'', cat:'Alle', commTab:'feed', adminTab:'overview', ticketTab:'active', userQ:'', socialQ:'',
@@ -61,7 +60,7 @@ const state={
   settings:{bookings_open:true,registration_open:true,payment_instructions:''},
   myBookings:[], myFavs:new Set(), myFollows:new Set(), notifications:[], announcements:[], staffRows:[],
   myTickets:[], myMemReqs:[], myTx:[], posts:[], allLikes:[], dms:[],
-  admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[]},
+  admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[],walletCodes:[]},
   openEventId:null, detailTab:'info', openTicketId:null, openDmId:null,
   attEventId:null, attRows:[], attQ:'', attStatus:'all',
   rtOn:false, loadSeq:0, saving:false,
@@ -93,11 +92,137 @@ const bookedOf=id=>Number(state.counts[id]?.booked_seats||0);
 
 const viewEl=document.getElementById('view'),modalRoot=document.getElementById('modal-root');
 const toast=(m,t='')=>{const el=document.createElement('div');el.className='toast '+t;el.innerHTML=`${ic(t==='err'?'alert':t==='ok'?'check':'bell',14)}<span>${esc(m)}</span>`;document.getElementById('toast-root').appendChild(el);setTimeout(()=>el.remove(),t==='err'?5200:3000);};
-const closeModal=()=>{modalRoot.innerHTML='';state.openEventId=null;state.openTicketId=null;state.openDmId=null;state.attEventId=null;};
-const openModal=h=>{modalRoot.innerHTML=`<div class="modal-backdrop" data-close="1"><div class="modal-panel">${h}</div></div>`;};
 const showErr=(id,m)=>{const b=document.getElementById(id);if(b){b.innerHTML=`${ic('alert',14)}<span>${esc(m)}</span>`;b.classList.remove('hidden');}};
 
-function drawQR(text,sz=150){let seed=0;for(let i=0;i<text.length;i++)seed=(seed*31+text.charCodeAt(i))>>>0;const n=15,s=10,size=n*s;let r='';const c=(x,y)=>`<rect x="${x*s}" y="${y*s}" width="${3*s}" height="${3*s}" fill="#0f172a"/><rect x="${(x+.6)*s}" y="${(y+.6)*s}" width="${1.8*s}" height="${1.8*s}" fill="#fff"/><rect x="${(x+1)*s}" y="${(y+1)*s}" width="${s}" height="${s}" fill="#0f172a"/>`;for(let y=0;y<n;y++)for(let x=0;x<n;x++){if((x<4&&y<4)||(x>n-5&&y<4)||(x<4&&y>n-5))continue;seed=(seed*1664525+1013904223)>>>0;if((seed>>>24)&1)r+=`<rect x="${x*s}" y="${y*s}" width="${s}" height="${s}" fill="#0f172a"/>`;}return `<svg id="qr-svg" viewBox="0 0 ${size} ${size}" width="${sz}" height="${sz}"><rect width="${size}" height="${size}" fill="#fff"/>${r}${c(0,0)}${c(n-3,0)}${c(0,n-3)}</svg>`;}
+// =========================================================
+// ECHTE QR-CODES + LIVE-KAMERA- & FOTO-QR-SCANNER
+// =========================================================
+let scanStream = null;
+function stopScanner(){
+  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}
+}
+const closeModal=()=>{stopScanner();modalRoot.innerHTML='';state.openEventId=null;state.openTicketId=null;state.openDmId=null;state.attEventId=null;};
+const openModal=h=>{modalRoot.innerHTML=`<div class="modal-backdrop" data-close="1"><div class="modal-panel">${h}</div></div>`;};
+
+function drawQR(text,sz=150){
+  let seed=0;for(let i=0;i<text.length;i++)seed=(seed*31+text.charCodeAt(i))>>>0;
+  const n=15,s=10,size=n*s;let r='';
+  const c=(x,y)=>`<rect x="${x*s}" y="${y*s}" width="${3*s}" height="${3*s}" fill="#0f172a"/><rect x="${(x+.6)*s}" y="${(y+.6)*s}" width="${1.8*s}" height="${1.8*s}" fill="#fff"/><rect x="${(x+1)*s}" y="${(y+1)*s}" width="${s}" height="${s}" fill="#0f172a"/>`;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){if((x<4&&y<4)||(x>n-5&&y<4)||(x<4&&y>n-5))continue;seed=(seed*1664525+1013904223)>>>0;if((seed>>>24)&1)r+=`<rect x="${x*s}" y="${y*s}" width="${s}" height="${s}" fill="#0f172a"/>`;}
+  return `<svg id="qr-svg" viewBox="0 0 ${size} ${size}" width="${sz}" height="${sz}"><rect width="${size}" height="${size}" fill="#fff"/>${r}${c(0,0)}${c(n-3,0)}${c(0,n-3)}</svg>`;
+}
+async function renderScannableQR(code, targetEl){
+  if(!targetEl)return;
+  try{
+    const mod=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');
+    const QR=mod.default||mod;
+    const url=await QR.toDataURL(code,{width:220,margin:1});
+    targetEl.innerHTML=`<img src="${url}" alt="QR ${esc(code)}" width="180" height="180" style="display:block;border-radius:8px">`;
+  }catch{
+    targetEl.innerHTML=drawQR(code,180);
+  }
+}
+function playBeep(ok=true){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.connect(g);g.connect(ctx.destination);
+    o.frequency.value=ok?880:220;g.gain.value=.08;
+    o.start();setTimeout(()=>{o.stop();ctx.close();},ok?120:260);
+  }catch{}
+}
+async function decodeImageFile(file){
+  const mod=await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm');
+  const jsQR=mod.default||mod;
+  const bmp=await createImageBitmap(file);
+  const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+  const ctx=c.getContext('2d');ctx.drawImage(bmp,0,0);
+  const img=ctx.getImageData(0,0,c.width,c.height);
+  return jsQR(img.data,img.width,img.height)?.data||null;
+}
+async function openQRScanner(evId){
+  stopScanner();
+  state.attEventId=evId;
+  openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${ic('camera',17)} Ticket Foto- &amp; Live-Scanner</h3><button class="btn btn-ghost btn-sm" type="button" data-action="close-scan">${ic('x',14)}</button></div>
+    <div class="stack">
+      <div style="position:relative;border-radius:14px;overflow:hidden;background:#000;min-height:220px;display:grid;place-items:center">
+        <video id="scan-video" autoplay playsinline muted style="width:100%;max-height:320px;object-fit:cover"></video>
+        <div style="position:absolute;inset:18%;border:2px solid #00e096;border-radius:16px;pointer-events:none"></div>
+      </div>
+      <div id="scan-status" class="small muted" style="text-align:center">Kamera startet oder Foto auswählen...</div>
+      <label class="btn btn-acc" style="cursor:pointer">${ic('camera',15)} Foto aufnehmen / QR-Bild wählen
+        <input type="file" id="scan-file" accept="image/*" capture="environment" style="display:none">
+      </label>
+      <div id="scan-res" class="alert hidden"></div>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="close-scan">Zurück zu Teilnehmern</button>
+    </div>`);
+  const statusEl=document.getElementById('scan-status');
+  const resEl=document.getElementById('scan-res');
+  const handleCode=async raw=>{
+    const code=String(raw||'').trim().toUpperCase();if(!code)return;
+    const{data,error}=await supabase.rpc('checkin_ticket',{p_event_id:evId,p_ticket_code:code});
+    if(error){
+      playBeep(false);
+      resEl.className='alert alert-err';
+      resEl.textContent=`Fehler (${code}): ${fmtErr(error)}`;
+      toast(fmtErr(error),'err');
+    }else{
+      playBeep(true);
+      resEl.className='alert';
+      resEl.style.borderColor='#10b981';
+      resEl.textContent=`Eingecheckt: ${data.ticket_code} (${data.seats}x ${data.tier_name||'Standard'})`;
+      toast(`Eingecheckt: ${data.ticket_code}`,'ok');
+    }
+  };
+  document.getElementById('scan-file')?.addEventListener('change',async e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    statusEl.textContent='Foto wird analysiert...';
+    try{
+      const found=await decodeImageFile(file);
+      if(!found){playBeep(false);statusEl.textContent='Kein QR-Code im Bild erkannt.';return;}
+      statusEl.textContent=`Erkannt: ${found}`;
+      await handleCode(found);
+    }catch(err){statusEl.textContent='Scanner-Fehler: '+err.message;}
+    e.target.value='';
+  });
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Keine Kamera-API');
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    const video=document.getElementById('scan-video');
+    if(!video)return stopScanner();
+    video.srcObject=scanStream;
+    statusEl.textContent='Kamera aktiv - QR-Code ins Fenster halten';
+    const mod=await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm');
+    const jsQR=mod.default||mod;
+    const c=document.createElement('canvas'),ctx=c.getContext('2d');
+    let lastCode='',lastAt=0;
+    const tick=async()=>{
+      if(!scanStream||!document.getElementById('scan-video'))return;
+      if(video.readyState===video.HAVE_ENOUGH_DATA){
+        c.width=video.videoWidth;c.height=video.videoHeight;
+        ctx.drawImage(video,0,0,c.width,c.height);
+        const img=ctx.getImageData(0,0,c.width,c.height);
+        const hit=jsQR(img.data,img.width,img.height)?.data;
+        if(hit&&(hit!==lastCode||Date.now()-lastAt>4000)){lastCode=hit;lastAt=Date.now();await handleCode(hit);}
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }catch{
+    statusEl.textContent='Live-Kamera blockiert - nutze "Foto aufnehmen / QR-Bild wählen".';
+  }
+}
+
+// =========================================================
+// RABATTCODE-BUILDER HELFER
+// =========================================================
+function renderPromoChips(){
+  const box=document.getElementById('promo-chips'),hid=document.getElementById('promo-hidden');
+  if(!box||!hid)return;
+  const list=hid.value.split('\n').map(l=>l.trim()).filter(Boolean);
+  box.innerHTML=list.map(l=>{const[cc,pp]=l.split('|');return `<span class="tag tag-acc">${esc(cc)} (-${esc(pp)}%) <button class="link-btn" type="button" data-action="promo-rm" data-val="${esc(cc)}">${ic('x',11)}</button></span>`;}).join('')||'<span class="xs muted">Noch keine Rabattcodes angelegt.</span>';
+}
+
 function exportICS(ev){const p=d=>new Date(d).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z',end=ev.ends_at?new Date(ev.ends_at):new Date(new Date(ev.starts_at).getTime()+7200000);dlFile('event.ics',['BEGIN:VCALENDAR','VERSION:2.0','BEGIN:VEVENT',`DTSTART:${p(ev.starts_at)}`,`DTEND:${p(end)}`,`SUMMARY:${ev.title}`,`LOCATION:${ev.location}`,`DESCRIPTION:${(ev.description||'').replace(/\r?\n/g,' ')}`,'END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar');toast('.ics erstellt','ok');}
 async function shareEvent(ev){const url=`${location.origin}${location.pathname}?event=${ev.id}`;if(navigator.share){try{await navigator.share({title:ev.title,url});return;}catch(e){if(e?.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url);toast('Link kopiert','ok');}catch{prompt('Link:',url);}}
 async function exportCSV(evId){const{data,error}=await supabase.rpc('get_event_attendees_v2',{p_event_id:evId});if(error)return toast(fmtErr(error),'err');dlFile(`teilnehmer-${evId}.csv`,['Code;Name;Tier;Plaetze;Summe;Status;Pay;CheckIn',...(data||[]).map(b=>`${b.ticket_code};"${(b.display_name||'').replace(/"/g,'""')}";${b.tier_name};${b.seats};${(b.total_cents/100).toFixed(2)};${b.status};${b.payment_status||''};${b.checked_in_at||''}`)].join('\n'),'text/csv');toast('CSV exportiert','ok');}
@@ -142,7 +267,7 @@ let rtCh=null,rtTm=null;
 const sched=()=>{clearTimeout(rtTm);rtTm=setTimeout(()=>loadData(true),220);};
 function initRT(){
   if(rtCh)return;
-  rtCh=supabase.channel('ea-v5-full')
+  rtCh=supabase.channel('ea-v6-full')
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'live_board_entries'},p=>showLiveBoard(p.new))
     .on('postgres_changes',{event:'*',schema:'public',table:'support_messages'},()=>{const ap=state.myTickets.find(t=>t.category==='appeal'&&t.status!=='closed');if(isBannedNow()&&ap)loadBanChat(ap.id);if(state.openTicketId)refreshTicketChat(state.openTicketId);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'dm_messages'},()=>{if(state.openDmId)refreshDmChat(state.openDmId);})
@@ -151,12 +276,13 @@ function initRT(){
     .on('postgres_changes',{event:'*',schema:'public',table:'event_poll_votes'},()=>{if(state.openEventId&&state.detailTab==='polls')refreshEventPolls(state.openEventId);})
     .on('postgres_changes',{event:'*',schema:'public',table:'comments'},()=>{if(state.openEventId&&state.detailTab==='reviews')openDetailModal(state.openEventId,true);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'events'},sched)
-    .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},()=>{if(state.attEventId)openAttendeesModal(state.attEventId,true);sched();})
+    .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},()=>{if(state.attEventId&&!scanStream)openAttendeesModal(state.attEventId,true);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'profile_posts'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'dm_requests'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'wallet_transactions'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'wallet_topup_requests'},sched)
+    .on('postgres_changes',{event:'*',schema:'public',table:'wallet_codes'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'membership_requests'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'membership_plans'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'blocked_word_logs'},sched)
@@ -215,7 +341,7 @@ async function loadData(silent=false){
       state.myTickets=tk.data||[];state.myMemReqs=mr.data||[];state.myTx=tx.data||[];state.dms=dm.data||[];
 
       if(hasAdmin()){
-        const[ap,rp,al,amr,apy,atk,abw,awl,atu]=await Promise.all([
+        const[ap,rp,al,amr,apy,atk,abw,awl,atu,awc]=await Promise.all([
           hasPerm('manage_roles')||hasPerm('ban_users')||hasPerm('manage_memberships')?supabase.from('profiles').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('moderate_comments')?supabase.from('reports').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('view_audit_logs')?supabase.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(80):{data:[]},
@@ -225,9 +351,10 @@ async function loadData(silent=false){
           hasPerm('manage_blacklists')||hasPerm('moderate_comments')?supabase.from('blocked_words').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('manage_blacklists')||hasPerm('ban_users')?supabase.from('blocked_word_logs').select('*').order('created_at',{ascending:false}).limit(50):{data:[]},
           hasPerm('confirm_payments')||hasPerm('manage_roles')?supabase.from('wallet_topup_requests').select('*').order('created_at',{ascending:false}):{data:[]},
+          hasPerm('confirm_payments')||hasPerm('manage_roles')?supabase.from('wallet_codes').select('*').order('created_at',{ascending:false}):{data:[]},
         ]);
         if(seq!==state.loadSeq)return;
-        state.admin={profiles:ap.data||[],reports:rp.data||[],logs:al.data||[],memReqs:amr.data||[],payments:apy.data||[],tickets:atk.data||[],words:abw.data||[],wordLogs:awl.data||[],topups:atu.data||[]};
+        state.admin={profiles:ap.data||[],reports:rp.data||[],logs:al.data||[],memReqs:amr.data||[],payments:apy.data||[],tickets:atk.data||[],words:abw.data||[],wordLogs:awl.data||[],topups:atu.data||[],walletCodes:awc.data||[]};
       }
     }else{state.profile=null;state.myBookings=[];state.myFavs=new Set();state.myFollows=new Set();state.dms=[];}
     initRT();
@@ -294,6 +421,7 @@ function renderManage(na){
       <div class="row between wrap-row"><div><strong>${esc(ev.title)}</strong> <span class="status-pill s-${ev.status}">${esc(ev.status)}</span> ${ev.is_paywall?`<span class="tag tag-lock">${ic('lock',10)} ${esc(ev.required_membership)}</span>`:''}<div class="xs muted">${fmtDate(ev.starts_at)} · ${bookedOf(ev.id)}/${ev.capacity} Plätze · ${fmtPrice(ev.price_cents)}</div></div></div>
       <div class="row wrap-row">
         <button class="btn btn-primary btn-sm" type="button" data-action="attendees" data-id="${ev.id}">${ic('users',13)} Teilnehmer &amp; Check-in</button>
+        <button class="btn btn-acc btn-sm" type="button" data-action="scan-qr" data-id="${ev.id}">${ic('camera',13)} QR-Scan</button>
         ${isMgr(ev)?`<button class="btn btn-ghost btn-sm" type="button" data-action="edit-event" data-id="${ev.id}">${ic('edit',12)} Bearbeiten</button><button class="btn btn-ghost btn-sm" type="button" data-action="staff" data-id="${ev.id}">${ic('shield',12)} Team</button><button class="btn btn-ghost btn-sm" type="button" data-action="broadcast" data-id="${ev.id}">${ic('megaphone',12)} Broadcast</button><button class="btn btn-ghost btn-sm" type="button" data-action="dup-event" data-id="${ev.id}">${ic('copy',12)} Kopie</button><button class="btn btn-ghost btn-sm" type="button" data-action="csv" data-id="${ev.id}">${ic('download',12)} CSV</button><button class="btn btn-danger btn-sm" type="button" data-action="del-event" data-id="${ev.id}">${ic('trash',12)}</button>`:''}
       </div>
     </div>`).join('')||'<div class="card pad muted">Noch keine Events.</div>'}
@@ -307,9 +435,20 @@ function renderAdmin(na){
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="row between wrap-row"><h2 style="margin:0">Admin Command Center</h2>${hasPerm('manage_roles')?`<button class="btn btn-acc btn-sm" type="button" data-action="create-user">${ic('userPlus',13)} User anlegen</button>`:''}</div>
     <div class="tabs">${[['overview','Übersicht'],['users','User & Rechte'],['wallet',`Guthaben (${pendTu.length})`],['members',`Memberships (${pendMem.length})`],['payments',`Zahlungen (${a.payments.length})`],['support',`Support (${a.tickets.filter(t=>t.status!=='closed').length})`],['mod','Wortfilter & Bans'],['roles','Rollen']].map(([k,l])=>`<button class="${state.adminTab===k?'active':''}" type="button" data-action="atab" data-val="${k}">${l}</button>`).join('')}</div>
-    ${state.adminTab==='overview'?`<div class="grid-kpi"><div class="card pad"><div class="xs muted">Benutzer</div><div class="kpi-val">${a.profiles.length}</div></div><div class="card pad"><div class="xs muted">Events</div><div class="kpi-val">${state.events.length}</div></div><div class="card pad"><div class="xs muted">Word-Strikes</div><div class="kpi-val">${a.wordLogs.length}</div></div><div class="card pad"><div class="xs muted">Guthaben-Anträge</div><div class="kpi-val">${pendTu.length}</div></div></div>`
+    ${state.adminTab==='overview'?`<div class="grid-kpi"><div class="card pad"><div class="xs muted">Benutzer</div><div class="kpi-val">${a.profiles.length}</div></div><div class="card pad"><div class="xs muted">Events</div><div class="kpi-val">${state.events.length}</div></div><div class="card pad"><div class="xs muted">Guthaben-Codes</div><div class="kpi-val">${(a.walletCodes||[]).length}</div></div><div class="card pad"><div class="xs muted">Word-Strikes</div><div class="kpi-val">${a.wordLogs.length}</div></div></div>`
     :state.adminTab==='users'?`<div class="card pad stack"><input class="input" id="user-q" placeholder="User suchen..." value="${esc(state.userQ)}"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Rolle</th><th>Guthaben</th><th>Strikes</th><th>Plan</th><th></th></tr></thead><tbody>${users.map(p=>`<tr><td><strong>${esc(p.display_name)}</strong> ${isBannedNow(p)?'<span class="status-pill s-cancelled">Ban</span>':''}</td><td><span class="tag tag-soft">${esc(p.role)}</span></td><td>${fmtEur(p.balance_cents)}</td><td>${p.word_strikes||0}/3</td><td>${esc(p.membership_tier||'free')}</td><td><div class="row"><button class="btn btn-primary btn-sm" type="button" data-action="edit-user" data-id="${p.id}">${ic('sliders',12)}</button>${hasPerm('manage_roles')&&p.id!==state.user.id?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">${ic('trash',12)}</button>`:''}</div></td></tr>`).join('')}</tbody></table></div></div>`
-    :state.adminTab==='wallet'?`<div class="card pad stack"><h3 style="margin:0">Auflade-Anfragen</h3>${a.topups.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(state.pp[t.user_id]?.display_name||t.user_id)}</strong> · <strong>${fmtEur(t.amount_cents)}</strong> <span class="status-pill s-${t.status}">${esc(t.status)}</span></div>${t.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="1">Freigeben</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="0">Ablehnen</button></div>`:''}</div>`).join('')||'<div class="small muted">Keine Anfragen.</div>'}</div>`
+    :state.adminTab==='wallet'?`<div class="stack">
+      <form id="wc-form" class="card pad stack" novalidate>
+        <h3 style="margin:0">Guthaben-Code erstellen (Gift Card)</h3>
+        <div class="grid-2"><div class="row"><input class="input" name="code" id="wc-code-inp" placeholder="Code (leer = zufällig)" style="text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-action="wc-rand">Zufall</button></div><input class="input" name="amount" placeholder="Betrag EUR (z.B. 10)"></div>
+        <div class="grid-2"><input class="input" name="max_uses" type="number" min="1" value="1" placeholder="Max. Einlösungen"><input class="input" name="note" placeholder="Notiz (optional)"></div>
+        <button class="btn btn-acc btn-sm" type="submit">${ic('plus',13)} Guthaben-Code anlegen</button>
+      </form>
+      <div class="card pad stack"><h3 style="margin:0">Aktive Guthaben-Codes (${(a.walletCodes||[]).length})</h3>
+        ${(a.walletCodes||[]).map(c=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><code><strong>${esc(c.code)}</strong></code> · <strong>${fmtEur(c.amount_cents)}</strong> · <span class="xs muted">${c.uses_count}/${c.max_uses} genutzt</span> <span class="status-pill s-${c.is_active?'published':'draft'}">${c.is_active?'Aktiv':'Aus'}</span></div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="copy-wc" data-code="${esc(c.code)}">${ic('copy',12)}</button><button class="btn btn-ghost btn-sm" type="button" data-action="tog-wc" data-id="${c.id}" data-on="${c.is_active}">${c.is_active?'Aus':'An'}</button><button class="btn btn-danger btn-sm" type="button" data-action="del-wc" data-id="${c.id}">${ic('trash',12)}</button></div></div>`).join('')||'<div class="small muted">Noch keine Codes erstellt.</div>'}
+      </div>
+      <div class="card pad stack"><h3 style="margin:0">Auflade-Anfragen</h3>${a.topups.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(state.pp[t.user_id]?.display_name||t.user_id)}</strong> · <strong>${fmtEur(t.amount_cents)}</strong> <span class="status-pill s-${t.status}">${esc(t.status)}</span></div>${t.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="1">Freigeben</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="0">Ablehnen</button></div>`:''}</div>`).join('')||'<div class="small muted">Keine Anfragen.</div>'}</div>
+    </div>`
     :state.adminTab==='members'?`<div class="stack"><div class="card pad stack"><h3 style="margin:0">Offene Anträge</h3>${a.memReqs.map(m=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(state.pp[m.user_id]?.display_name||m.user_id)}</strong> → <span class="tag tag-soft">${esc(state.plans.find(x=>x.id===m.plan_id)?.name||'?')}</span> <span class="status-pill s-${m.status}">${esc(m.status)}</span></div>${m.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="30">30T</button><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="365">1J</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="0" data-days="0">Nein</button></div>`:''}</div>`).join('')||'<div class="small muted">Leer</div>'}</div><div class="card pad stack"><h3 style="margin:0">Aktive Mitglieder</h3>${a.profiles.filter(p=>p.membership_tier&&p.membership_tier!=='free').map(p=>`<div class="row between"><span><strong>${esc(p.display_name)}</strong> · <span class="tag tag-acc">${esc(p.membership_tier)}</span></span><button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Entfernen</button></div>`).join('')||'<div class="small muted">Keine</div>'}</div></div>`
     :state.adminTab==='payments'?`<div class="card pad stack">${a.payments.map(p=>`<div class="row between wrap-row"><span>${esc(p.event_title)} · ${esc(p.display_name)} · <strong>${fmtEur(p.total_cents)}</strong></span><button class="btn btn-ok btn-sm" type="button" data-action="mark-paid" data-id="${p.id}">Bezahlt</button></div>`).join('')||'<div class="small muted">Keine offenen Zahlungen.</div>'}</div>`
     :state.adminTab==='support'?`<div class="card pad stack">${a.tickets.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(t.subject)}</strong> <span class="tag tag-soft">${esc(t.category)}</span> <span class="status-pill s-${t.status}">${esc(t.status)}</span></div><button class="btn btn-primary btn-sm" type="button" data-action="open-ticket" data-id="${t.id}">Chat</button></div>`).join('')||'<div class="small muted">Leer</div>'}</div>`
@@ -324,7 +463,10 @@ function renderProfile(na){
   const p=state.profile||{display_name:state.user.email,balance_cents:0,membership_tier:'free',role:'user'};
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} grid-2">
     <div class="stack">
-      <div class="wallet-card stack"><div class="row between"><span class="xs" style="opacity:.75;font-weight:800">WALLET</span>${ic('wallet',18)}</div><div class="wallet-amt">${fmtEur(p.balance_cents)}</div><form id="topup-form" class="row" novalidate><input class="input" name="amount" placeholder="EUR (z.B. 25)" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"><button class="btn btn-acc btn-sm" type="submit">Aufladen</button></form></div>
+      <div class="wallet-card stack"><div class="row between"><span class="xs" style="opacity:.75;font-weight:800">WALLET</span>${ic('wallet',18)}</div><div class="wallet-amt">${fmtEur(p.balance_cents)}</div>
+        <form id="redeem-form" class="row" novalidate><input class="input" name="code" placeholder="Guthaben-Code einlösen" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2);text-transform:uppercase"><button class="btn btn-acc btn-sm" type="submit">Einlösen</button></form>
+        <form id="topup-form" class="row" novalidate><input class="input" name="amount" placeholder="EUR aufladen (z.B. 25)" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"><button class="btn btn-ghost btn-sm" type="submit">Anfragen</button></form>
+      </div>
       <div class="card pad stack"><h3 style="margin:0">Transaktionen</h3>${state.myTx.slice(0,8).map(t=>`<div class="row between small"><span>${esc(t.note)}</span><strong style="color:${t.amount_cents>=0?'var(--ok)':'var(--err)'}">${t.amount_cents>=0?'+':''}${fmtEur(t.amount_cents)}</strong></div>`).join('')||'<div class="xs muted">Leer</div>'}</div>
     </div>
     <div class="card pad stack"><div class="row"><div class="avatar">${esc((p.display_name||'U')[0].toUpperCase())}</div><div><h2 style="margin:0">${esc(p.display_name)}</h2><div class="xs muted">${esc(state.user.email)}</div><div class="row wrap-row"><span class="tag tag-soft">${esc(p.role)}</span><span class="tag tag-acc">${esc(p.membership_tier||'free')}</span></div></div></div>
@@ -337,7 +479,7 @@ function renderProfile(na){
 
 function render(na){updateChrome();if(renderBanned())return;if(state.view==='events')renderEvents(na);else if(state.view==='community')renderCommunity(na);else if(state.view==='bookings')renderBookings(na);else if(state.view==='support')renderSupport(na);else if(state.view==='manage')renderManage(na);else if(state.view==='admin')renderAdmin(na);else renderProfile(na);}
 
-// EVENT-DETAIL MIT ALLEN TABS (Info/Buchung, Programm/FAQ, Live-Chat, Umfragen, Reviews!)
+// EVENT-DETAIL
 async function refreshEventChat(evId){
   const box=document.getElementById('ev-chat');if(!box)return;
   const ev=state.events.find(e=>e.id===evId);
@@ -354,7 +496,6 @@ async function refreshEventPolls(evId){
     return `<div class="card pad stack" style="background:var(--surface-2)"><div class="row between"><strong>${esc(poll.question)}</strong><span class="xs muted">${pv.length} Stimmen</span></div>${(poll.options||[]).map((o,i)=>{const cnt=pv.filter(v=>v.option_index===i).length,pct=pv.length?Math.round(cnt/pv.length*100):0;return `<button class="btn ${myV===i?'btn-acc':'btn-ghost'} btn-sm" style="justify-content:space-between;width:100%" type="button" data-action="vote-poll" data-poll="${poll.id}" data-idx="${i}"><span>${esc(o)}</span><span>${pct}% (${cnt})</span></button>`;}).join('')}</div>`;
   }).join('')||'<div class="xs muted">Noch keine Umfragen.</div>';
 }
-
 async function openDetailModal(evId, keepTab=false){
   const ev=state.events.find(e=>e.id===evId);if(!ev)return;
   state.openEventId=evId;if(!keepTab)state.detailTab='info';
@@ -380,7 +521,8 @@ async function openDetailModal(evId, keepTab=false){
         ${myB?`<div class="card pad row between wrap-row" style="background:var(--surface-2)"><span><strong>${esc(myB.status)}</strong> · ${myB.seats}x ${esc(myB.tier_name||'Standard')} · ${fmtPrice(myB.total_cents)}</span><div class="row">${myB.status==='awaiting_payment'?`<button class="btn btn-acc btn-sm" type="button" data-action="pay-wallet" data-id="${myB.id}">Mit Guthaben</button>`:''}${myB.status==='confirmed'?`<button class="btn btn-primary btn-sm" type="button" data-action="qr" data-id="${myB.id}">QR</button>`:''}</div></div>`
         :`<form id="book-form" class="card pad stack" style="background:var(--surface-2)" novalidate>
           <div class="row between"><strong>${fmtPrice(ev.price_cents)}</strong><span class="xs muted">${free>0?free+' frei':'Warteliste'}</span></div>
-          <div class="grid-2"><input class="input" name="seats" type="number" min="1" max="${ev.max_per_user||10}" value="1">${tiers.length?`<select name="tier">${tiers.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${fmtPrice(t.price_cents)})</option>`).join('')}</select>`:`<input class="input" name="promo" placeholder="Rabattcode">`}</div>
+          <div class="grid-2"><input class="input" name="seats" type="number" min="1" max="${ev.max_per_user||10}" value="1">${tiers.length?`<select name="tier">${tiers.map(t=>`<option value="${esc(t.name)}">${esc(t.name)} (${fmtPrice(t.price_cents)})</option>`).join('')}</select>`:`<div></div>`}</div>
+          <input class="input" name="promo" placeholder="Rabattcode (optional)" style="text-transform:uppercase">
           ${ev.visibility==='invite_only'?`<input class="input" name="invite" placeholder="Einladungscode">`:''}
           ${ev.custom_question?`<input class="input" name="answer" placeholder="${esc(ev.custom_question)}">`:''}
           ${ev.price_cents>0?`<label class="toggle"><input type="checkbox" name="show_on_board"> <span>Nach Zahlung 20 Sek. auf dem <strong>Live Bought Board</strong> anzeigen</span></label>`:''}
@@ -403,7 +545,7 @@ async function openDetailModal(evId, keepTab=false){
   if(!lk&&state.detailTab==='polls')await refreshEventPolls(evId);
 }
 
-// EVENT-STUDIO: TEILNEHMER & CHECK-IN MODAL (WIEDER KOMPLETT!)
+// EVENT-STUDIO: TEILNEHMER & CHECK-IN + FOTO-SCANNER
 function renderAttTable(){
   const box=document.getElementById('att-box');if(!box)return;
   let rows=[...state.attRows];
@@ -428,7 +570,7 @@ async function openAttendeesModal(evId, silent=false){
   if(!silent){state.attQ='';state.attStatus='all';}
   if(!silent||!document.getElementById('att-box')){
     openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">Teilnehmer: ${esc(ev?.title)}</h3><button class="btn btn-ghost btn-sm no-print" type="button" data-close="1">${ic('x',14)}</button></div>
-      <form id="checkin-form" data-id="${evId}" class="row no-print" style="margin-bottom:.6rem" novalidate><input class="input" name="code" placeholder="Ticket-Code einchecken (EVT-...)"><button class="btn btn-ok btn-sm" type="submit">Check-in</button></form>
+      <form id="checkin-form" data-id="${evId}" class="row wrap-row no-print" style="margin-bottom:.6rem" novalidate><input class="input" name="code" placeholder="Ticket-Code (EVT-...)" style="flex:1;min-width:150px"><button class="btn btn-ok btn-sm" type="submit">Check-in</button><button class="btn btn-primary btn-sm" type="button" data-action="scan-qr" data-id="${evId}">${ic('camera',13)} Foto/QR-Scan</button></form>
       <div class="row wrap-row no-print" style="margin-bottom:.6rem"><input class="input" id="att-q" placeholder="Name / Code filtern..." style="flex:1;min-width:150px" value="${esc(state.attQ)}"><select id="att-status" style="width:auto"><option value="all">Alle</option><option value="confirmed">Bestätigt</option><option value="awaiting_payment">Unbezahlt</option><option value="pending_approval">Offen</option><option value="checked">Eingecheckt</option><option value="waitlist">Warteliste</option></select></div>
       <div id="att-box"></div>
       <div class="row no-print" style="margin-top:.75rem"><button class="btn btn-ghost btn-sm" type="button" data-action="csv" data-id="${evId}">${ic('download',12)} CSV</button><button class="btn btn-ghost btn-sm" type="button" data-action="print">${ic('printer',12)} Drucken</button></div>`);
@@ -458,8 +600,18 @@ function openEventEditor(ev=null){
       <div class="grid-2"><select name="category">${CATS.slice(1).map(c=>`<option ${(ev?.category||'Tech')===c?'selected':''}>${c}</option>`).join('')}</select><select name="status"><option value="published" ${(!ev||ev.status==='published')?'selected':''}>published</option><option value="draft" ${ev?.status==='draft'?'selected':''}>draft</option><option value="paused" ${ev?.status==='paused'?'selected':''}>paused</option><option value="cancelled" ${ev?.status==='cancelled'?'selected':''}>cancelled</option></select></div>
       <div class="grid-2"><input class="input" name="location" placeholder="Ort" value="${esc(ev?.location||'')}"><input class="input" name="startsAt" type="datetime-local" value="${dt}"></div>
       <div class="grid-2"><input class="input" name="capacity" type="number" min="1" value="${ev?.capacity||50}"><input class="input" name="price" placeholder="Preis EUR" value="${ev?(ev.price_cents/100).toFixed(2).replace('.',','):'0'}"></div>
+      <div class="card pad stack" style="background:var(--surface-2)">
+        <div class="xs muted"><strong>Rabattcodes (einfach klicken)</strong></div>
+        <input type="hidden" name="promos" id="promo-hidden" value="${esc(promos)}">
+        <div id="promo-chips" class="row wrap-row"></div>
+        <div class="row wrap-row">
+          <input class="input" id="promo-new-code" placeholder="z.B. SOMMER20" style="flex:1;min-width:120px;text-transform:uppercase">
+          <input class="input" id="promo-new-pct" type="number" min="1" max="100" value="20" style="width:82px" placeholder="%">
+          <button class="btn btn-ghost btn-sm" type="button" data-action="promo-rand">Zufall</button>
+          <button class="btn btn-acc btn-sm" type="button" data-action="promo-add">+ Code</button>
+        </div>
+      </div>
       <textarea class="input" name="tiers" rows="2" placeholder="Ticket-Tiers (Name|PreisEUR je Zeile)">${esc(tiers)}</textarea>
-      <textarea class="input" name="promos" rows="2" placeholder="Promo-Codes (CODE|Prozent je Zeile)">${esc(promos)}</textarea>
       <textarea class="input" name="agenda" rows="2" placeholder="Agenda (Zeit|Titel|Speaker je Zeile)">${esc(agenda)}</textarea>
       <textarea class="input" name="faq" rows="2" placeholder="FAQ (Frage|Antwort je Zeile)">${esc(faq)}</textarea>
       <div class="row wrap-row">
@@ -473,6 +625,7 @@ function openEventEditor(ev=null){
       <div id="ev-err" class="alert alert-err hidden"></div>
       <button class="btn btn-acc" type="submit">${ic('check',14)} Speichern</button>
     </form>`);
+  renderPromoChips();
 }
 
 function openAuthModal(tab='login'){openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">${tab==='login'?'Login':'Registrieren'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><button class="btn btn-google" type="button" data-action="google-login">Mit Google fortfahren</button><div id="auth-err" class="alert alert-err hidden" style="margin:.6rem 0"></div><form id="${tab==='login'?'login-form':'register-form'}" class="stack" style="margin-top:.7rem" novalidate>${tab==='register'?'<input class="input" name="name" placeholder="Name">':''}<input class="input" name="email" type="email" placeholder="E-Mail"><input class="input" name="password" type="password" placeholder="Passwort"><button class="btn btn-primary" type="submit">${tab==='login'?'Einloggen':'Registrieren'}</button></form><div class="row between" style="margin-top:.5rem"><button class="link-btn small" type="button" data-action="auth-tab" data-val="${tab==='login'?'register':'login'}">${tab==='login'?'Konto erstellen':'Zum Login'}</button></div>`);}
@@ -504,6 +657,24 @@ document.body.addEventListener('click',async e=>{
   try{
     if(a==='go-wallet'){state.view='profile';render();}
     else if(a==='print')window.print();
+    else if(a==='scan-qr')await openQRScanner(id);
+    else if(a==='close-scan'){stopScanner();await openAttendeesModal(state.attEventId,true);}
+    else if(a==='promo-rand'){const inp=document.getElementById('promo-new-code');if(inp)inp.value='SAVE'+Math.random().toString(36).slice(2,6).toUpperCase();}
+    else if(a==='promo-add'){
+      const c=(document.getElementById('promo-new-code')?.value||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');
+      const pct=Math.min(100,Math.max(1,Number(document.getElementById('promo-new-pct')?.value)||0));
+      const hid=document.getElementById('promo-hidden');if(!c||!hid)return toast('Bitte Code eingeben','err');
+      const list=hid.value.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith(c+'|'));
+      list.push(`${c}|${pct}`);hid.value=list.join('\n');document.getElementById('promo-new-code').value='';renderPromoChips();
+    }
+    else if(a==='promo-rm'){
+      const hid=document.getElementById('promo-hidden');if(!hid)return;
+      hid.value=hid.value.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith(el.dataset.val+'|')).join('\n');renderPromoChips();
+    }
+    else if(a==='wc-rand'){const inp=document.getElementById('wc-code-inp');if(inp)inp.value=randCode('GIFT');}
+    else if(a==='copy-wc'){try{await navigator.clipboard.writeText(el.dataset.code);toast('Code kopiert','ok');}catch{prompt('Code:',el.dataset.code);}}
+    else if(a==='tog-wc'){await supabase.from('wallet_codes').update({is_active:el.dataset.on!=='true'}).eq('id',id);await loadData(true);}
+    else if(a==='del-wc'){if(!confirm('Code löschen?'))return;await supabase.from('wallet_codes').delete().eq('id',id);await loadData(true);}
     else if(a==='cat'){state.cat=el.dataset.val;renderEvents(true);}
     else if(a==='ctab'){state.commTab=el.dataset.val;renderCommunity(true);}
     else if(a==='atab'){state.adminTab=el.dataset.val;renderAdmin(true);}
@@ -553,7 +724,7 @@ document.body.addEventListener('click',async e=>{
     else if(a==='new-event')openEventEditor(null);
     else if(a==='edit-event')openEventEditor(state.events.find(x=>x.id===id));
     else if(a==='del-event'){if(!confirm('Löschen?'))return;await supabase.from('events').delete().eq('id',id);await loadData(true);}
-    else if(a==='qr'){const b=state.myBookings.find(x=>x.id===id);if(b)openModal(`<div class="stack" style="align-items:center;text-align:center"><div class="row between" style="width:100%"><h3>Ticket</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div class="qr-box">${drawQR(b.ticket_code)}</div><code>${esc(b.ticket_code)}</code></div>`);}
+    else if(a==='qr'){const b=state.myBookings.find(x=>x.id===id);if(b){openModal(`<div class="stack" style="align-items:center;text-align:center"><div class="row between" style="width:100%"><h3>Ticket</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div class="qr-box">${drawQR(b.ticket_code)}</div><code style="font-size:1.1rem;font-weight:900">${esc(b.ticket_code)}</code><div class="xs muted">${b.seats}x ${esc(b.tier_name||'Standard')}</div></div>`);renderScannableQR(b.ticket_code,modalRoot.querySelector('.qr-box'));}}
     else if(a==='cancel-bk'){if(!confirm('Stornieren?'))return;await supabase.rpc('cancel_booking',{p_booking_id:id});await loadData(true);}
     else if(a==='open-ticket')await openTicketModal(id);
     else if(a==='new-ticket')openModal(`<div class="row between"><h3>Neues Ticket</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><form id="ticket-form" class="stack" novalidate><input class="input" name="subject" placeholder="Betreff"><textarea class="input" name="body" rows="3" placeholder="Nachricht..."></textarea><button class="btn btn-acc" type="submit">Senden</button></form>`);
@@ -571,6 +742,8 @@ document.body.addEventListener('submit',async e=>{
     if(f.id==='login-form'){const{error}=await supabase.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(error)return showErr('auth-err',fmtErr(error));closeModal();await loadData(true);}
     else if(f.id==='register-form'){const{error}=await supabase.auth.signUp({email:d.email.trim(),password:d.password,options:{data:{display_name:d.name.trim()}}});if(error)return showErr('auth-err',fmtErr(error));closeModal();toast('Registriert','ok');await loadData(true);}
     else if(f.id==='cu-form'){await callServerApi('/admin-create-user',{method:'POST',body:JSON.stringify({display_name:d.display_name,email:d.email,password:d.password,role:d.role})});closeModal();toast('User erstellt','ok');await loadData(true);}
+    else if(f.id==='redeem-form'){if(!d.code?.trim())return;const{error}=await supabase.rpc('redeem_wallet_code',{p_code:d.code.trim()});if(error)throw error;f.reset();toast('Guthaben-Code eingelöst!','ok');await loadData(true);}
+    else if(f.id==='wc-form'){const code=(d.code||'').trim().toUpperCase()||randCode('GIFT');const cents=Math.round(parseEuro(d.amount)*100);if(cents<100)throw new Error('Min. 1,00 EUR');const{error}=await supabase.from('wallet_codes').insert({code,amount_cents:cents,max_uses:Math.max(1,Number(d.max_uses)||1),note:d.note||'',created_by:state.user.id});if(error)throw error;f.reset();toast(`Code erstellt: ${code}`,'ok');await loadData(true);}
     else if(f.id==='ev-form'){
       const pL=t=>String(t||'').split('\n').map(l=>l.trim()).filter(Boolean);
       const payload={title:d.title.trim(),description:d.description||'',category:d.category,status:d.status,location:d.location.trim(),starts_at:new Date(d.startsAt).toISOString(),capacity:Math.max(1,Number(d.capacity)||50),price_cents:Math.max(0,Math.round(parseEuro(d.price)*100)),image_url:safeUrl(d.image_url)||null,
