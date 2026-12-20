@@ -638,7 +638,7 @@ document.body.addEventListener('submit', async e => {
   try {
     if(f.id==='login-form'){const{error}=await supabase.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(error)return showErr('auth-err',fmtErr(error));closeModal();await loadData(true);}
     else if(f.id==='register-form'){const{error}=await supabase.auth.signUp({email:d.email.trim(),password:d.password,options:{data:{display_name:d.name.trim()}}});if(error)return showErr('auth-err',fmtErr(error));closeModal();toast('Account erstellt','ok');await loadData(true);}
-    else if(f.id==='create-user-form'){
+    else else if(f.id==='create-user-form'){    hideErr('cu-err');    const btn=f.querySelector('button[type="submit"]');    if(!d.email?.includes('@')) return showErr('cu-err','Bitte gültige E-Mail eingeben.');    if(!d.password||d.password.length<8) return showErr('cu-err','Passwort muss min. 8 Zeichen haben.');    if(btn){btn.disabled=true;btn.textContent='Erstelle...';}    try{      await callServerApi('/admin-create-user',{method:'POST',body:JSON.stringify({email:d.email.trim(),password:d.password,display_name:(d.display_name||'').trim(),role:d.role,max_events:Number(d.max_events)||10})});      closeModal(); toast('User erstellt','ok'); await loadData(true);    }catch(err){      console.error('CREATE USER ERR:',err);      showErr('cu-err',fmtErr(err));    }finally{      if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent='User erstellen';}    }  }{
       await callServerApi('/admin-create-user',{method:'POST',body:JSON.stringify({email:d.email,password:d.password,display_name:d.display_name,role:d.role,max_events:Number(d.max_events)||10})});
       closeModal(); toast('User erstellt','ok'); await loadData(true);
     }
