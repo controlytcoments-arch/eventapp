@@ -5,12 +5,13 @@ on:
 
 jobs:
   ios-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Build Web & Sync iOS (SPM)
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -19,11 +20,49 @@ jobs:
           npm install
           npm run build
           if [ ! -d "ios" ]; then npx cap add ios; fi
-          if [ -f "assets/icon-only.png" ]; then
-            npm install --no-save @capacitor/assets
-            npx capacitor-assets generate --ios --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'
-          fi
           npx cap sync ios
+
+      - name: Generate iOS App Icon (1024x1024)
+        run: |
+          echo "Inhalt von assets/:"
+          ls -la assets/ || true
+          ICON=""
+          if [ -f "assets/icon-only.png" ]; then
+            ICON="assets/icon-only.png"
+          else
+            ICON=$(find assets/ -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -z "$ICON" ]; then
+            echo "FEHLER: Kein Icon-Bild im Ordner assets/ gefunden!"
+            exit 1
+          fi
+          echo "Verwende iOS-Icon: $ICON"
+          python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
+          ICON_PATH="$ICON" python3 - <<'PY'
+          import os, json
+          from PIL import Image
+
+          src = Image.open(os.environ["ICON_PATH"]).convert("RGBA")
+          bg = Image.new("RGB", (1024, 1024), (15, 23, 42))
+          resized = src.resize((1024, 1024), Image.Resampling.LANCZOS)
+          bg.paste(resized, (0, 0), resized)
+
+          out_dir = "ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          os.makedirs(out_dir, exist_ok=True)
+          bg.save(os.path.join(out_dir, "AppIcon-512@2x.png"), "PNG")
+          with open(os.path.join(out_dir, "Contents.json"), "w") as f:
+              json.dump({
+                  "images": [{
+                      "filename": "AppIcon-512@2x.png",
+                      "idiom": "universal",
+                      "platform": "ios",
+                      "size": "1024x1024"
+                  }],
+                  "info": {"author": "xcode", "version": 1}
+              }, f, indent=2)
+          print("iOS AppIcon 1024x1024 erstellt!")
+          PY
+
       - name: Register iOS URL Scheme (Google OAuth)
         run: |
           python3 - <<'PY'
@@ -42,7 +81,9 @@ jobs:
               print("iOS URL Scheme eingetragen!")
           else:
               print("iOS URL Scheme bereits vorhanden.")
-          PY - name: Build Unsigned iOS Archive
+          PY
+
+      - name: Build Unsigned iOS Archive
         run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
@@ -55,12 +96,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
+
       - name: Package IPA
         run: |
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"
           zip -r EventApp-unsigned.ipa Payload
+
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
