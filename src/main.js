@@ -56,11 +56,17 @@ const fmtErr=e=>e?.message||String(e||'Fehler');
 const dlFile=(n,c,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:m}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);};
 const randCode=(prefix='SAVE')=>`${prefix}-${Math.random().toString(36).slice(2,6).toUpperCase()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
 
+const renderAvatar=(u,cls='avatar-sm')=>{
+  const url=safeUrl(u?.avatar_url);
+  const initial=esc((u?.display_name||'U')[0].toUpperCase());
+  return url?`<img class="avatar ${cls}" src="${esc(url)}" alt="Avatar" onerror="this.outerHTML='<div class=\\'avatar ${cls}\\'>${initial}</div>'">`:`<div class="avatar ${cls}">${initial}</div>`;
+};
+
 const state={
   view:'events',q:'',cat:'Alle',commTab:'feed',adminTab:'overview',
   userQ:'',userFilter:'all',repFilter:'open',logQ:'',socialQ:'',
   user:null,profile:null,roles:[],plans:[],events:[],counts:{},ratings:{},pp:{},
-  settings:{maintenance_mode:false,bookings_open:true,registration_open:true,cancel_cutoff_hours:4,banner_text:'',payment_instructions:'',global_event_chat_enabled:true,global_dm_enabled:true,global_posts_enabled:true,global_reviews_enabled:true,chat_slow_mode_seconds:0},
+  settings:{maintenance_mode:false,bookings_open:true,registration_open:true,cancel_cutoff_hours:4,banner_text:'',payment_instructions:'',global_event_chat_enabled:true,global_dm_enabled:true,global_posts_enabled:true,global_reviews_enabled:true,chat_slow_mode_seconds:0,wallet_transfer_fee_cents:300},
   myBookings:[],myFavs:new Set(),myFollows:new Set(),notifications:[],announcements:[],staffRows:[],
   myTickets:[],myMemReqs:[],myTx:[],posts:[],allLikes:[],dms:[],
   admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[],walletCodes:[]},
@@ -88,7 +94,7 @@ const hasPerm=(k,p=state.profile)=>{if(!p||isBannedNow(p))return false;if(p.role
 const isAdminRole=()=>['owner','admin','co_admin'].includes(state.profile?.role);
 const hasAdmin=()=>['approve_events','manage_roles','ban_users','mute_users','moderate_comments','view_audit_logs','send_announcements','manage_support','manage_memberships','manage_paywall','manage_settings','manage_blacklists','confirm_payments'].some(k=>hasPerm(k));
 const canStudio=()=>hasPerm('create_events')||hasPerm('manage_all_events')||state.staffRows.length>0;
-const isMgr=ev=>hasPerm('manage_all_events')||(state.user&&ev?.created_by===state.user.id)||state.staffRows.some(s=>s.event_id===ev?.id&&s.role==='editor');
+const isMgr=ev=>isAdminRole()||hasPerm('manage_all_events')||(state.user&&ev?.created_by===state.user.id)||state.staffRows.some(s=>s.event_id===ev?.id&&s.role==='editor');
 const isScan=ev=>isMgr(ev)||state.staffRows.some(s=>s.event_id===ev?.id);
 const pRank=s=>state.plans.find(p=>p.slug===(s||'free'))?.rank??0;
 const activePlan=()=>{const p=state.profile;if(!p||!p.membership_tier||p.membership_tier==='free')return null;if(p.membership_expires_at&&new Date(p.membership_expires_at).getTime()<=Date.now())return null;return state.plans.find(x=>x.slug===p.membership_tier)||null;};
@@ -146,7 +152,7 @@ function exportICS(ev){const p=d=>new Date(d).toISOString().replace(/[-:]/g,'').
 async function shareEvent(ev){const url=`${location.origin}${location.pathname}?event=${ev.id}`;if(navigator.share){try{await navigator.share({title:ev.title,url});return;}catch(e){if(e?.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url);toast('Link kopiert','ok');}catch{prompt('Link:',url);}}
 async function exportCSV(evId){const{data,error}=await supabase.rpc('get_event_attendees_v2',{p_event_id:evId});if(error)return toast(fmtErr(error),'err');dlFile(`teilnehmer-${evId}.csv`,['Code;Name;Tier;Plaetze;Summe;Status;Pay;CheckIn',...(data||[]).map(b=>`${b.ticket_code};"${(b.display_name||'').replace(/"/g,'""')}";${b.tier_name};${b.seats};${(b.total_cents/100).toFixed(2)};${b.status};${b.payment_status||''};${b.checked_in_at||''}`)].join('\n'),'text/csv');toast('CSV exportiert','ok');}
 
-async function loadBanChat(tid){const box=document.getElementById('ban-chat-box');if(!box||!tid)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_staff?'staff':''}"><div class="row between"><strong class="xs">${m.is_staff?'Support':'Du'}</strong><span class="xs muted">${fmtDate(m.created_at)}</span></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Schreibe dem Team...</div>';box.scrollTop=box.scrollHeight;}
+async function loadBanChat(tid){const box=document.getElementById('ban-chat-box');if(!box||!tid)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_staff?'staff':''}"><div class="row between"><strong class="xs">${m.is_staff?'Support':'Du'}</strong><div class="row"><button class="link-btn" type="button" data-action="report" data-type="support_message" data-id="${m.id}">${ic('flag',11)}</button><span class="xs muted">${fmtDate(m.created_at)}</span></div></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Schreibe dem Team...</div>';box.scrollTop=box.scrollHeight;}
 function renderBanned(){
   let ov=document.getElementById('banned-overlay');if(!isBannedNow()){if(ov)ov.remove();return false;}
   const p=state.profile,ap=state.myTickets.find(t=>t.category==='appeal'&&t.status!=='closed');
@@ -332,10 +338,10 @@ function renderCommunity(na){
   const inc=state.dms.filter(d=>d.recipient_id===state.user?.id&&d.status==='pending');
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="row between wrap-row"><h2 style="margin:0">Community</h2><div class="tabs"><button class="${state.commTab==='feed'?'active':''}" type="button" data-action="ctab" data-val="feed">Feed</button><button class="${state.commTab==='following'?'active':''}" type="button" data-action="ctab" data-val="following">Folge ich</button><button class="${state.commTab==='users'?'active':''}" type="button" data-action="ctab" data-val="users">User suchen</button><button class="${state.commTab==='dms'?'active':''}" type="button" data-action="ctab" data-val="dms">Nachrichten (${inc.length})</button></div></div>
-    ${state.commTab==='users'?`<div class="stack"><input class="input" id="social-q" placeholder="User oder @handle suchen..." value="${esc(state.socialQ)}"><div class="grid-cards">${users.map(u=>{const f=state.myFollows.has(u.id);return `<div class="card pad row between wrap-row"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${u.id}"><div class="avatar avatar-sm">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div>${state.user&&u.id!==state.user.id?`<div class="row"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${u.id}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-dm" data-id="${u.id}">${ic('msg',13)}</button></div>`:''}</div>`;}).join('')}</div></div>`
-    :state.commTab==='dms'?`<div class="stack">${state.user?state.dms.map(d=>{const o=state.pp[d.sender_id===state.user.id?d.recipient_id:d.sender_id],i=d.recipient_id===state.user.id&&d.status==='pending';return `<div class="card pad row between wrap-row"><div><strong>${esc(o?.display_name||'User')}</strong> <span class="status-pill s-${d.status}">${esc(d.status)}</span><div class="xs muted">${esc(d.intro_message||'Direktnachricht')}</div></div><div class="row">${i?`<button class="btn btn-ok btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="accepted">Annehmen</button><button class="btn btn-danger btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="rejected">Ablehnen</button>`:d.status==='accepted'?`<button class="btn btn-primary btn-sm" type="button" data-action="open-dm" data-id="${d.id}">${ic('msg',13)} Chat</button>`:''}</div></div>`;}).join('')||'<div class="card pad muted">Keine DMs.</div>':'<div class="card pad muted">Bitte einloggen.</div>'}</div>`
+    ${state.commTab==='users'?`<div class="stack"><input class="input" id="social-q" placeholder="User oder @handle suchen..." value="${esc(state.socialQ)}"><div class="grid-cards">${users.map(u=>{const f=state.myFollows.has(u.id);return `<div class="card pad row between wrap-row"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${u.id}">${renderAvatar(u,'avatar-sm')}<div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${u.follower_count||0} Follower · ${esc(u.active_tier||'free')}</div></div></div>${state.user&&u.id!==state.user.id?`<div class="row"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${u.id}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-dm" data-id="${u.id}">${ic('msg',13)}</button></div>`:''}</div>`;}).join('')}</div></div>`
+    :state.commTab==='dms'?`<div class="stack">${state.user?state.dms.map(d=>{const o=state.pp[d.sender_id===state.user.id?d.recipient_id:d.sender_id],i=d.recipient_id===state.user.id&&d.status==='pending';return `<div class="card pad row between wrap-row"><div class="row">${renderAvatar(o,'avatar-sm')}<div><strong>${esc(o?.display_name||'User')}</strong> <span class="status-pill s-${d.status}">${esc(d.status)}</span><div class="xs muted">${esc(d.intro_message||'Direktnachricht')}</div></div></div><div class="row">${i?`<button class="btn btn-ok btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="accepted">Annehmen</button><button class="btn btn-danger btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="rejected">Ablehnen</button>`:d.status==='accepted'?`<button class="btn btn-primary btn-sm" type="button" data-action="open-dm" data-id="${d.id}">${ic('msg',13)} Chat</button>`:''}</div></div>`;}).join('')||'<div class="card pad muted">Keine DMs.</div>':'<div class="card pad muted">Bitte einloggen.</div>'}</div>`
     :`<div class="stack">${state.user?`<form id="post-form" class="card pad stack" novalidate><textarea class="input" name="body" rows="2" placeholder="Textbeitrag posten..."></textarea><div class="row between"><select name="visibility" style="width:160px"><option value="public">Öffentlich</option><option value="followers_only">Nur Follower</option></select><button class="btn btn-acc btn-sm" type="submit">${ic('send',13)} Posten</button></div></form>`:''}
-    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}"><div class="avatar avatar-sm">${esc((a?.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="post" data-id="${p.id}">${ic('flag',12)}</button>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div></div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
+    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}">${renderAvatar(a,'avatar-sm')}<div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="post" data-id="${p.id}">${ic('flag',12)}</button>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div></div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
   </div>`;
 }
 
@@ -447,7 +453,7 @@ function renderAdmin(na){
             <span class="xs muted">Gemeldet von <strong>${esc(r.reporter_name||state.pp[r.reporter_id]?.display_name||'User')}</strong> · ${fmtDate(r.created_at)}</span>
           </div>
           <div class="row wrap-row">
-            ${r.target_type==='event'?`<button class="btn btn-ghost btn-sm" type="button" data-action="detail" data-id="${esc(r.target_id)}">Event</button>`:''}
+            ${r.target_type==='event'?`<button class="btn btn-ghost btn-sm" type="button" data-action="detail" data-id="${esc(r.target_id)}">Event ansehen</button>`:''}
             ${r.target_author_id?`<button class="btn btn-ghost btn-sm" type="button" data-action="edit-user" data-id="${r.target_author_id}">${ic('sliders',12)} Autor / Host</button>`:''}
             ${['comment','event','post'].includes(r.target_type)&&r.status==='open'&&r.target_exists!==false?`<button class="btn btn-danger btn-sm" type="button" data-action="del-rep-target" data-id="${r.id}" data-type="${esc(r.target_type)}" data-tid="${esc(r.target_id)}">${ic('trash',12)} Ziel löschen</button>`:''}
             ${r.status==='open'?`<button class="btn btn-ok btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="resolved">Erledigt</button><button class="btn btn-ghost btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="dismissed">Verwerfen</button>`:''}
@@ -534,7 +540,10 @@ function renderAdmin(na){
           <label class="toggle"><input type="checkbox" name="bookings_open" ${state.settings.bookings_open!==false?'checked':''}> Buchungen erlaubt</label>
           <label class="xs muted">Storno-Sperre (Std. vor Start)<input class="input" name="cancel_cutoff_hours" type="number" min="0" max="720" value="${cutoffHrs()}"></label>
         </div>
-        <label class="xs muted">Globaler Banner-Text (leer = aus)<input class="input" name="banner_text" value="${esc(state.settings.banner_text||'')}"></label>
+        <div class="grid-2">
+          <label class="xs muted">Transfer-Gebühr P2P (EUR)<input class="input" name="wallet_transfer_fee" value="${((state.settings.wallet_transfer_fee_cents||300)/100).toFixed(2).replace('.',',')}"></label>
+          <label class="xs muted">Globaler Banner-Text<input class="input" name="banner_text" value="${esc(state.settings.banner_text||'')}"></label>
+        </div>
         <label class="xs muted">Zahlungshinweise (IBAN / PayPal)<textarea class="input" name="payment_instructions" rows="2">${esc(state.settings.payment_instructions||'')}</textarea></label>
         <button class="btn btn-acc btn-sm" type="submit">Speichern</button>
       </form>
@@ -562,21 +571,26 @@ function renderProfile(na){
   const p=state.profile||{display_name:state.user.email,balance_cents:0,membership_tier:'free',role:'user',handle:''};
   const pl=activePlan(),perks=Array.isArray(pl?.perk_list)?pl.perk_list:[];
   const hideBanners=localStorage.getItem('ea_hide_banners')==='1';
+  const feeEur=fmtEur(state.settings.wallet_transfer_fee_cents||300);
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="grid-2">
       <div class="stack">
         <div class="wallet-card stack"><div class="row between"><span class="xs" style="opacity:.75;font-weight:800">WALLET</span>${ic('wallet',18)}</div><div class="wallet-amt">${fmtEur(p.balance_cents)}</div>
+          <form id="transfer-form" class="stack" style="background:rgba(255,255,255,.08);padding:.6rem;border-radius:10px" novalidate>
+            <div class="row between xs" style="opacity:.85"><span>Guthaben an User senden</span><span>Gebühr: ${feeEur}</span></div>
+            <div class="row"><input class="input" name="recipient" placeholder="@handle oder E-Mail" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"><input class="input" name="amount" placeholder="EUR" style="width:90px;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"><button class="btn btn-acc btn-sm" type="submit">Senden</button></div>
+          </form>
           <form id="redeem-form" class="row" novalidate><input class="input" name="code" placeholder="Guthaben-Code einlösen" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2);text-transform:uppercase"><button class="btn btn-acc btn-sm" type="submit">Einlösen</button></form>
           <form id="topup-form" class="row" novalidate><input class="input" name="amount" placeholder="EUR aufladen" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"><button class="btn btn-ghost btn-sm" type="submit">Anfragen</button></form>
         </div>
         <div class="card pad stack"><h3 style="margin:0">Transaktionen</h3>${state.myTx.slice(0,8).map(t=>`<div class="row between small"><span>${esc(t.note)}</span><strong style="color:${t.amount_cents>=0?'var(--ok)':'var(--err)'}">${t.amount_cents>=0?'+':''}${fmtEur(t.amount_cents)}</strong></div>`).join('')||'<div class="xs muted">Leer</div>'}</div>
       </div>
-      <div class="card pad stack"><div class="row">${safeUrl(p.avatar_url)?`<img class="avatar" src="${esc(safeUrl(p.avatar_url))}" alt="Avatar">`:`<div class="avatar">${esc((p.display_name||'U')[0].toUpperCase())}</div>`}<div><div class="row"><h2 style="margin:0">${esc(p.display_name)}</h2>${p.is_verified?`<span style="color:var(--acc)">${ic('badge',17)}</span>`:''}</div><div class="xs muted">${esc(state.user.email)}</div><div class="row wrap-row"><span class="tag tag-soft">${esc(p.role)}</span><span class="tag ${pl?.rank>=20?'tag-ultra':'tag-acc'}">${esc(pl?.name||'Free')}</span></div></div></div>
+      <div class="card pad stack"><div class="row">${renderAvatar(p,'avatar')}<div><div class="row"><h2 style="margin:0">${esc(p.display_name)}</h2>${p.is_verified?`<span style="color:var(--acc)">${ic('badge',17)}</span>`:''}</div><div class="xs muted">${esc(state.user.email)} · @${esc(p.handle||'user')}</div><div class="row wrap-row" style="margin-top:.2rem"><span class="tag tag-soft">${esc(p.role)}</span><span class="tag ${pl?.rank>=20?'tag-ultra':'tag-acc'}">${esc(pl?.name||'Free')}</span><button class="link-btn xs" type="button" data-action="view-followers" data-id="${p.id}"><strong>${state.pp[p.id]?.follower_count||0}</strong> Follower</button></div></div></div>
         <div class="row wrap-row"><button class="btn btn-acc btn-sm" type="button" data-action="open-plans">${ic('crown',13)} Memberships</button><button class="btn btn-ghost btn-sm" type="button" data-action="toggle-dark">${ic(dark?'sun':'moon',13)} ${dark?'Light':'Dark'}</button>${pl?.perks?.ad_free?`<button class="btn btn-ghost btn-sm" type="button" data-action="toggle-banners">${hideBanners?'Banner zeigen':'Banner aus'}</button>`:''}</div>
         <form id="profile-form" class="stack" novalidate>
           <label class="xs muted">Anzeigename<input class="input" name="name" value="${esc(p.display_name)}"></label>
           <label class="xs muted">Handle ${p.handle?`${ic('lock',11)} (nur Admin änderbar)`:'(einmalig wählbar)'}<input class="input" name="handle" value="${esc(p.handle||'')}" placeholder="z.B. max_berlin" ${p.handle?'readonly style="opacity:.65"':''}></label>
-          <label class="xs muted">Avatar-URL<input class="input" name="avatar_url" placeholder="https://..." value="${esc(p.avatar_url||'')}"></label>
+          <label class="xs muted">Avatar-URL (Bild-Link)<input class="input" name="avatar_url" placeholder="https://images.unsplash.com/..." value="${esc(p.avatar_url||'')}"></label>
           <label class="xs muted">Bio<textarea class="input" name="bio" rows="2">${esc(p.bio||'')}</textarea></label>
           <button class="btn btn-primary" type="submit">Speichern</button>
         </form>
@@ -592,8 +606,33 @@ function renderProfile(na){
 
 function render(na){updateChrome();if(renderBanned())return;if(state.view==='events')renderEvents(na);else if(state.view==='community')renderCommunity(na);else if(state.view==='bookings')renderBookings(na);else if(state.view==='support')renderSupport(na);else if(state.view==='manage')renderManage(na);else if(state.view==='admin')renderAdmin(na);else renderProfile(na);}
 
-async function refreshEventChat(evId){const box=document.getElementById('ev-chat');if(!box)return;const ev=state.events.find(e=>e.id===evId);const{data}=await supabase.from('event_messages').select('*').eq('event_id',evId).order('created_at',{ascending:true}).limit(100);box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_pinned?'staff':''}"><div class="row between"><strong class="xs">${esc(state.pp[m.user_id]?.display_name||'User')} ${m.is_pinned?ic('pin',11):''}</strong><div class="row">${isMgr(ev)||hasPerm('moderate_comments')?`<button class="link-btn" type="button" data-action="pin-msg" data-id="${m.id}" data-pin="${!m.is_pinned}">${ic('pin',12)}</button>`:''}${state.user&&(m.user_id===state.user.id||isMgr(ev)||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-msg" data-id="${m.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Noch keine Nachrichten.</div>';box.scrollTop=box.scrollHeight;}
-async function refreshEventPolls(evId){const box=document.getElementById('ev-polls');if(!box)return;const[pR,vR]=await Promise.all([supabase.from('event_polls').select('*').eq('event_id',evId).order('created_at',{ascending:false}),supabase.from('event_poll_votes').select('*')]);const votes=vR.data||[];box.innerHTML=(pR.data||[]).map(poll=>{const pv=votes.filter(v=>v.poll_id===poll.id),myV=state.user?pv.find(v=>v.user_id===state.user.id)?.option_index:undefined;return `<div class="card pad stack" style="background:var(--surface-2)"><div class="row between"><strong>${esc(poll.question)}</strong><span class="xs muted">${pv.length} Stimmen</span></div>${(poll.options||[]).map((o,i)=>{const cnt=pv.filter(v=>v.option_index===i).length,pct=pv.length?Math.round(cnt/pv.length*100):0;return `<button class="btn ${myV===i?'btn-acc':'btn-ghost'} btn-sm" style="justify-content:space-between;width:100%" type="button" data-action="vote-poll" data-poll="${poll.id}" data-idx="${i}"><span>${esc(o)}</span><span>${pct}% (${cnt})</span></button>`;}).join('')}</div>`;}).join('')||'<div class="xs muted">Noch keine Umfragen.</div>';}
+async function refreshEventChat(evId){
+  const box=document.getElementById('ev-chat');if(!box)return;const ev=state.events.find(e=>e.id===evId);
+  const{data}=await supabase.from('event_messages').select('*').eq('event_id',evId).order('created_at',{ascending:true}).limit(100);
+  box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_pinned?'staff':''}"><div class="row between"><div class="row">${renderAvatar(state.pp[m.user_id],'avatar-sm')}<strong class="xs">${esc(state.pp[m.user_id]?.display_name||'User')} ${m.is_pinned?ic('pin',11):''}</strong></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="event_message" data-id="${m.id}">${ic('flag',11)}</button>${isMgr(ev)||hasPerm('moderate_comments')?`<button class="link-btn" type="button" data-action="pin-msg" data-id="${m.id}" data-pin="${!m.is_pinned}">${ic('pin',12)}</button>`:''}${state.user&&(m.user_id===state.user.id||isMgr(ev)||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-msg" data-id="${m.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small" style="margin-top:.2rem">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Noch keine Nachrichten.</div>';
+  box.scrollTop=box.scrollHeight;
+}
+
+async function refreshEventPolls(evId){
+  const box=document.getElementById('ev-polls');if(!box)return;
+  const[pR,vR]=await Promise.all([
+    supabase.from('event_polls').select('*').eq('event_id',evId).order('created_at',{ascending:false}),
+    supabase.from('event_poll_votes').select('poll_id, user_id, option_index')
+  ]);
+  const polls=pR.data||[],votes=vR.data||[];
+  box.innerHTML=polls.map(poll=>{
+    const pv=votes.filter(v=>v.poll_id===poll.id);
+    const myV=state.user?pv.find(v=>v.user_id===state.user.id)?.option_index:undefined;
+    return `<div class="card pad stack" style="background:var(--surface-2)">
+      <div class="row between"><strong>${esc(poll.question)}</strong><span class="xs muted">${pv.length} Stimmen</span></div>
+      ${(poll.options||[]).map((o,i)=>{
+        const cnt=pv.filter(v=>v.option_index===i).length;
+        const pct=pv.length?Math.round(cnt/pv.length*100):0;
+        return `<button class="btn ${myV===i?'btn-acc':'btn-ghost'} btn-sm" style="justify-content:space-between;width:100%" type="button" data-action="vote-poll" data-poll="${poll.id}" data-idx="${i}"><span>${esc(o)}</span><span>${pct}% (${cnt})</span></button>`;
+      }).join('')}
+    </div>`;
+  }).join('')||'<div class="xs muted">Noch keine Umfragen aktiv.</div>';
+}
 
 async function openDetailModal(evId, keepTab=false){
   const ev=state.events.find(e=>e.id===evId);if(!ev)return;
@@ -634,7 +673,7 @@ async function openDetailModal(evId, keepTab=false){
       :state.detailTab==='chat'?`<div class="stack"><div id="ev-chat" class="chat-box"></div>${state.user?`<form id="ev-chat-form" data-id="${ev.id}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`:'<div class="xs muted">Bitte einloggen.</div>'}</div>`
       :state.detailTab==='polls'?`<div class="stack">${isMgr(ev)||hasPerm('manage_polls')?`<form id="poll-form" data-id="${ev.id}" class="card pad stack" style="background:var(--surface-2)" novalidate><input class="input" name="question" placeholder="Frage..."><input class="input" name="options" placeholder="Optionen (Komma-getrennt)"><button class="btn btn-acc btn-sm" type="submit">Starten</button></form>`:''}<div id="ev-polls" class="stack"></div></div>`
       :`<div class="stack">${state.user?`<form id="comment-form" data-id="${ev.id}" class="stack" novalidate><select name="rating" style="width:140px"><option value="5">5/5</option><option value="4">4/5</option><option value="3">3/5</option><option value="2">2/5</option><option value="1">1/5</option></select><div class="row"><input class="input" name="body" placeholder="Bewertung..."><button class="btn btn-acc btn-sm" type="submit">Posten</button></div></form>`:''}
-      ${comments.map(c=>`<div class="card pad" style="background:var(--surface-2)"><div class="row between"><strong class="xs">${esc(state.pp[c.user_id]?.display_name||'User')} · ${c.rating}/5 ${ic('star',11,'#f59e0b')}</strong><div class="row"><button class="link-btn" type="button" data-action="report" data-type="comment" data-id="${c.id}">${ic('flag',12)}</button>${state.user&&(c.user_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-comment" data-id="${c.id}" data-ev="${ev.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(c.body)}</div></div>`).join('')||'<div class="xs muted">Keine Bewertungen.</div>'}</div>`}
+      ${comments.map(c=>`<div class="card pad" style="background:var(--surface-2)"><div class="row between"><div class="row">${renderAvatar(state.pp[c.user_id],'avatar-sm')}<strong class="xs">${esc(state.pp[c.user_id]?.display_name||'User')} · ${c.rating}/5 ${ic('star',11,'#f59e0b')}</strong></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="comment" data-id="${c.id}">${ic('flag',12)}</button>${state.user&&(c.user_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-comment" data-id="${c.id}" data-ev="${ev.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small" style="margin-top:.25rem">${esc(c.body)}</div></div>`).join('')||'<div class="xs muted">Keine Bewertungen.</div>'}</div>`}
     </div>`}`);
   if(!lk&&state.detailTab==='info')updatePriceBox(evId);
   if(!lk&&state.detailTab==='chat')await refreshEventChat(evId);
@@ -742,7 +781,22 @@ async function saveEventForm(){
   }catch(err){fail(fmtErr(err));}finally{state.saving=false;if(btn&&document.body.contains(btn)){btn.disabled=false;btn.innerHTML=`${ic('check',14)} Speichern`;}}
 }
 
-function openAuthModal(tab='login'){openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">${tab==='login'?'Login':'Registrieren'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><button class="btn btn-google" type="button" data-action="google-login">Mit Google fortfahren</button><div id="auth-err" class="alert alert-err hidden" style="margin:.6rem 0"></div><form id="${tab==='login'?'login-form':'register-form'}" class="stack" style="margin-top:.7rem" novalidate>${tab==='register'?'<input class="input" name="name" placeholder="Name">':''}<input class="input" name="email" type="email" placeholder="E-Mail"><input class="input" name="password" type="password" placeholder="Passwort"><button class="btn btn-primary" type="submit">${tab==='login'?'Einloggen':'Registrieren'}</button></form><div class="row between" style="margin-top:.5rem"><button class="link-btn small" type="button" data-action="auth-tab" data-val="${tab==='login'?'register':'login'}">${tab==='login'?'Konto erstellen':'Zum Login'}</button></div>`);}
+function openAuthModal(tab='login'){
+  openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">${tab==='login'?'Login':tab==='register'?'Registrieren':'Passwort vergessen'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
+    ${tab==='forgot'?`<form id="forgot-form" class="stack" novalidate><div class="small muted">Gib deine E-Mail ein. Du erhältst einen Link zum Zurücksetzen deines Passworts.</div><input class="input" name="email" type="email" placeholder="E-Mail-Adresse"><button class="btn btn-acc" type="submit">Reset-Link anfordern</button><div class="row"><button class="link-btn small" type="button" data-action="auth-tab" data-val="login">Zurück zum Login</button></div></form>`
+    :`<button class="btn btn-google" type="button" data-action="google-login">Mit Google fortfahren</button>
+      <div id="auth-err" class="alert alert-err hidden" style="margin:.6rem 0"></div>
+      <form id="${tab==='login'?'login-form':'register-form'}" class="stack" style="margin-top:.7rem" novalidate>
+        ${tab==='register'?'<input class="input" name="name" placeholder="Name">':''}
+        <input class="input" name="email" type="email" placeholder="E-Mail">
+        <input class="input" name="password" type="password" placeholder="Passwort">
+        <button class="btn btn-primary" type="submit">${tab==='login'?'Einloggen':'Registrieren'}</button>
+      </form>
+      <div class="row between" style="margin-top:.5rem">
+        <button class="link-btn small" type="button" data-action="auth-tab" data-val="${tab==='login'?'register':'login'}">${tab==='login'?'Konto erstellen':'Zum Login'}</button>
+        ${tab==='login'?`<button class="link-btn small" type="button" data-action="auth-tab" data-val="forgot">Passwort vergessen?</button>`:''}
+      </div>`}`);
+}
 
 function openPlansModal(){
   const activePl=activePlan(),cur=activePl?.slug||'free',hasActive=!!activePl;
@@ -780,25 +834,69 @@ function openPlanEditor(plId){
     </form>`);
 }
 
-function openUserProfileModal(uid){const u=state.pp[uid];if(!u)return;const f=state.myFollows.has(uid),posts=state.posts.filter(p=>p.author_id===uid);openModal(`<div class="row between" style="margin-bottom:.75rem"><div class="row"><div class="avatar">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',13)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><p class="small">${esc(u.bio||'Keine Bio.')}</p>${state.user&&uid!==state.user.id?`<div class="row" style="margin-bottom:.7rem"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${uid}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-primary btn-sm" type="button" data-action="req-dm" data-id="${uid}">${ic('msg',13)} DM</button></div>`:''}<div class="stack">${posts.map(p=>`<div class="post-card"><div class="small">${esc(p.body)}</div></div>`).join('')||'<div class="xs muted">Keine Beiträge.</div>'}</div>`);}
+async function openFollowersModal(uid){
+  const u=state.pp[uid];
+  const{data,error}=await supabase.rpc('get_user_followers_v2',{p_user_id:uid});
+  if(error)return toast(fmtErr(error),'err');
+  openModal(`<div class="row between" style="margin-bottom:.7rem">
+    <h3 style="margin:0">Follower von ${esc(u?.display_name||'User')} (${(data||[]).length})</h3>
+    <button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button>
+  </div>
+  <div class="stack">${(data||[]).map(f=>`<div class="card pad row between wrap-row">
+    <div class="row" style="cursor:pointer" data-action="view-user" data-id="${f.id}">
+      ${renderAvatar(f,'avatar-sm')}
+      <div><strong>${esc(f.display_name)}</strong> ${f.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">@${esc(f.handle||'user')}</div></div>
+    </div>
+  </div>`).join('')||'<div class="small muted">Noch keine Follower.</div>'}</div>`);
+}
+
+function openUserProfileModal(uid){
+  const u=state.pp[uid];if(!u)return;
+  const f=state.myFollows.has(uid),posts=state.posts.filter(p=>p.author_id===uid);
+  openModal(`<div class="row between" style="margin-bottom:.75rem">
+    <div class="row">${renderAvatar(u,'avatar')}<div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',13)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div><button class="link-btn xs" type="button" data-action="view-followers" data-id="${u.id}"><strong>${u.follower_count||0}</strong> Follower</button></div></div>
+    <button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button>
+  </div>
+  <p class="small">${esc(u.bio||'Keine Bio.')}</p>
+  ${state.user&&uid!==state.user.id?`<div class="row" style="margin-bottom:.7rem">
+    <button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${uid}">${f?'Folge ich':'Folgen'}</button>
+    <button class="btn btn-primary btn-sm" type="button" data-action="req-dm" data-id="${uid}">${ic('msg',13)} ${isAdminRole()?'Direkt schreiben':'DM anfragen'}</button>
+  </div>`:''}
+  <div class="stack">${posts.map(p=>`<div class="post-card"><div class="small">${esc(p.body)}</div></div>`).join('')||'<div class="xs muted">Keine Beiträge.</div>'}</div>`);
+}
 
 function openAdminUserModal(uid){
   const p=state.admin.profiles.find(x=>x.id===uid);if(!p)return;const isSelf=p.id===state.user.id;
+  const curFollowers=state.pp[p.id]?.follower_count||0;
   openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${esc(p.display_name)}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
     <form id="admin-user-form" data-id="${p.id}" class="stack" novalidate>
       <div class="grid-2"><label class="xs muted">Rolle<select name="role">${state.roles.map(r=>`<option value="${r.slug}" ${p.role===r.slug?'selected':''}>${esc(r.label)}</option>`).join('')}</select></label><label class="xs muted">Handle (Admin)<input class="input" name="handle" value="${esc(p.handle||'')}"></label></div>
-      <div class="grid-2"><label class="xs muted">Max. Events<input class="input" name="max_events" type="number" value="${p.max_events??10}"></label><label class="xs muted">Stumm bis<input class="input" name="muted_until" type="datetime-local" value="${toLocalInput(p.muted_until)}"></label></div>
+      <div class="grid-2"><label class="xs muted">Max. Events<input class="input" name="max_events" type="number" value="${p.max_events??10}"></label><label class="xs muted">Follower anpassen (Aktuell: ${curFollowers})<input class="input" name="manual_follower_count" type="number" value="${p.manual_follower_count??''}" placeholder="Leer = echt"></label></div>
+      <div class="grid-2"><label class="xs muted">Passwort neu setzen (Admin)<input class="input" name="new_password" type="password" placeholder="Neues Passwort (min. 8)"></label><label class="xs muted">Stumm bis<input class="input" name="muted_until" type="datetime-local" value="${toLocalInput(p.muted_until)}"></label></div>
       <div class="grid-2"><label class="xs muted">Gesperrt bis (leer = dauerhaft)<input class="input" name="banned_until" type="datetime-local" value="${toLocalInput(p.banned_until)}"></label><label class="xs muted">Sperrgrund<input class="input" name="ban_reason" value="${esc(p.ban_reason||'')}"></label></div>
       <div class="row wrap-row"><label class="toggle"><input type="checkbox" name="chat_restricted" ${p.chat_restricted?'checked':''} ${isSelf?'disabled':''}> Chat sperren</label><label class="toggle"><input type="checkbox" name="can_use_event_chat" ${p.can_use_event_chat!==false?'checked':''}> Event-Chat</label><label class="toggle"><input type="checkbox" name="can_use_dm" ${p.can_use_dm!==false?'checked':''}> DMs</label><label class="toggle"><input type="checkbox" name="is_verified" ${p.is_verified?'checked':''}> Haken</label><label class="toggle"><input type="checkbox" name="is_banned" ${p.is_banned?'checked':''} ${isSelf?'disabled':''}> Gesperrt</label></div>
       <div class="perm-grid">${PERM_DEFS.map(([k,l])=>{const ov=p.permissions?.[k];return `<div class="perm-row"><span>${l}</span><select name="perm_${k}"><option value="inherit" ${ov===undefined?'selected':''}>Standard</option><option value="true" ${ov===true?'selected':''}>Erlaubt</option><option value="false" ${ov===false?'selected':''}>Verweigert</option></select></div>`;}).join('')}</div>
       <label class="xs muted">Interne Admin-Notiz<textarea class="input" name="admin_notes" rows="2">${esc(p.admin_notes||'')}</textarea></label>
-      <div class="row wrap-row"><button class="btn btn-primary btn-sm" type="submit">Speichern</button><button class="btn btn-ghost btn-sm" type="button" data-action="adj-bal" data-id="${p.id}">Guthaben +/-</button><button class="btn btn-ghost btn-sm" type="button" data-action="reset-strikes" data-id="${p.id}">Strikes reset</button>${p.membership_tier!=='free'?`<button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Membership weg</button>`:''}${!isSelf?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">User löschen</button>`:''}</div>
+      <div class="row wrap-row"><button class="btn btn-primary btn-sm" type="submit">Speichern</button><button class="btn btn-ghost btn-sm" type="button" data-action="admin-dm" data-id="${p.id}">${ic('msg',12)} Direkt anschreiben</button><button class="btn btn-ghost btn-sm" type="button" data-action="adj-bal" data-id="${p.id}">Guthaben +/-</button><button class="btn btn-ghost btn-sm" type="button" data-action="reset-strikes" data-id="${p.id}">Strikes reset</button>${p.membership_tier!=='free'?`<button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Membership weg</button>`:''}${!isSelf?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">User löschen</button>`:''}</div>
     </form>`);
 }
 
-async function refreshDmChat(rid){const box=document.getElementById('dm-box');if(!box)return;const{data}=await supabase.from('dm_messages').select('*').eq('request_id',rid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.sender_id===state.user.id?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
+async function refreshDmChat(rid){
+  const box=document.getElementById('dm-box');if(!box)return;
+  const{data}=await supabase.from('dm_messages').select('*').eq('request_id',rid).order('created_at',{ascending:true});
+  box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.sender_id===state.user.id?'staff':''}"><div class="row between"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')}</strong><button class="link-btn" type="button" data-action="report" data-type="dm" data-id="${m.id}">${ic('flag',11)}</button></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';
+  box.scrollTop=box.scrollHeight;
+}
+
 async function openDmModal(rid){state.openDmId=rid;openModal(`<div class="row between" style="margin-bottom:.6rem"><h3 style="margin:0">Direktnachrichten</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div id="dm-box" class="chat-box" style="margin-bottom:.6rem"></div><form id="dm-form" data-id="${rid}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`);await refreshDmChat(rid);}
-async function refreshTicketChat(tid){const box=document.getElementById('sup-msgs');if(!box)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_internal?'internal':m.is_staff?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')} ${m.is_internal?'(Intern)':m.is_staff?'(Support)':''}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
+
+async function refreshTicketChat(tid){
+  const box=document.getElementById('sup-msgs');if(!box)return;
+  const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});
+  box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_internal?'internal':m.is_staff?'staff':''}"><div class="row between"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')} ${m.is_internal?'(Intern)':m.is_staff?'(Support)':''}</strong><button class="link-btn" type="button" data-action="report" data-type="support_message" data-id="${m.id}">${ic('flag',11)}</button></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';
+  box.scrollTop=box.scrollHeight;
+}
+
 async function openTicketModal(tid){
   state.openTicketId=tid;
   const t=state.myTickets.find(x=>x.id===tid)||state.admin.tickets.find(x=>x.id===tid);if(!t)return;
@@ -839,6 +937,8 @@ document.body.addEventListener('click',async e=>{
   try{
     if(a==='go-wallet'){state.view='profile';render();}
     else if(a==='go-support'){state.view='support';render();}
+    else if(a==='view-followers')await openFollowersModal(id);
+    else if(a==='admin-dm'){const{data:reqId,error}=await supabase.rpc('open_direct_admin_dm',{p_recipient_id:id});if(error)throw error;closeModal();await openDmModal(reqId);}
     else if(a==='uf'){state.userFilter=el.dataset.val;renderAdmin(true);}
     else if(a==='repf'){state.repFilter=el.dataset.val;renderAdmin(true);}
     else if(a==='res-rep'){const{error}=await supabase.from('reports').update({status:el.dataset.st,resolved_by:state.user.id}).eq('id',id);if(error)throw error;toast('Meldung aktualisiert','ok');await loadData(true);}
@@ -897,7 +997,7 @@ document.body.addEventListener('click',async e=>{
     else if(a==='unchk'){const{error}=await supabase.rpc('undo_checkin',{p_booking_id:id});if(error)throw error;toast('Check-in entfernt');await openAttendeesModal(state.attEventId,true);}
     else if(a==='app-bk'){const{error}=await supabase.rpc('approve_booking',{p_booking_id:id,p_approve:el.dataset.ok==='1'});if(error)throw error;await openAttendeesModal(state.attEventId,true);}
     else if(a==='mark-paid'){const ref=prompt('Zahlungsreferenz:')||'';const{error}=await supabase.rpc('mark_booking_paid',{p_booking_id:id,p_ref:ref});if(error)throw error;toast('Bezahlt & Host ausgezahlt','ok');await loadData(true);if(el.dataset.ev)await openAttendeesModal(el.dataset.ev,true);}
-    else if(a==='vote-poll'){if(!state.user)return openAuthModal('login');await supabase.from('event_poll_votes').upsert({poll_id:el.dataset.poll,user_id:state.user.id,option_index:Number(el.dataset.idx)});await refreshEventPolls(state.openEventId);}
+    else if(a==='vote-poll'){if(!state.user)return openAuthModal('login');const{error}=await supabase.from('event_poll_votes').upsert({poll_id:el.dataset.poll,user_id:state.user.id,option_index:Number(el.dataset.idx)});if(error)throw error;await refreshEventPolls(state.openEventId);}
     else if(a==='pin-msg'){await supabase.from('event_messages').update({is_pinned:el.dataset.pin==='true'}).eq('id',id);await refreshEventChat(state.openEventId);}
     else if(a==='del-msg'){await supabase.from('event_messages').delete().eq('id',id);await refreshEventChat(state.openEventId);}
     else if(a==='del-comment'){await supabase.from('comments').delete().eq('id',id);await openDetailModal(el.dataset.ev,true);}
@@ -908,14 +1008,14 @@ document.body.addEventListener('click',async e=>{
       const type=el.dataset.type, tid=id;
       let snap='';
       if(type==='comment'){
-        const box=el.closest('.card');
-        snap=box?.querySelector('.small')?.innerText||'';
+        snap=el.closest('.card')?.querySelector('.small')?.innerText||'';
       }else if(type==='post'){
-        const box=el.closest('.post-card');
-        snap=box?.querySelector('[style*="white-space"]')?.innerText||'';
+        snap=el.closest('.post-card')?.querySelector('[style*="white-space"]')?.innerText||'';
       }else if(type==='event'){
         const ev=state.events.find(x=>x.id===tid);
         snap=ev?`${ev.title}: ${ev.description}`:'';
+      }else if(type.includes('message')||type==='dm'){
+        snap=el.closest('.chat-msg')?.querySelector('.small')?.innerText||'';
       }
       await supabase.from('reports').insert({
         reporter_id:state.user.id,
@@ -926,8 +1026,19 @@ document.body.addEventListener('click',async e=>{
       });
       toast('Gemeldet','ok');
     }
-    else if(a==='follow'){if(!state.user)return openAuthModal('login');if(state.myFollows.has(id)){await supabase.from('follows').delete().eq('follower_id',state.user.id).eq('organizer_id',id);state.myFollows.delete(id);}else{await supabase.from('follows').insert({follower_id:state.user.id,organizer_id:id});state.myFollows.add(id);}render(true);}
-    else if(a==='req-dm'){if(!state.user)return openAuthModal('login');const intro=prompt('Nachricht:')||'Hallo!';const{error}=await supabase.from('dm_requests').insert({sender_id:state.user.id,recipient_id:id,intro_message:intro,status:'pending'});if(error)throw error;toast('Anfrage gesendet','ok');await loadData(true);}
+    else if(a==='follow'){if(!state.user)return openAuthModal('login');if(state.myFollows.has(id)){await supabase.from('follows').delete().eq('follower_id',state.user.id).eq('organizer_id',id);state.myFollows.delete(id);}else{await supabase.from('follows').insert({follower_id:state.user.id,organizer_id:id});state.myFollows.add(id);}await loadData(true);}
+    else if(a==='req-dm'){
+      if(!state.user)return openAuthModal('login');
+      if(isAdminRole()){
+        const{data:reqId,error}=await supabase.rpc('open_direct_admin_dm',{p_recipient_id:id});
+        if(error)throw error;
+        await openDmModal(reqId);
+        return;
+      }
+      const intro=prompt('Nachricht:')||'Hallo!';
+      const{error}=await supabase.from('dm_requests').insert({sender_id:state.user.id,recipient_id:id,intro_message:intro,status:'pending'});
+      if(error)throw error;toast('Anfrage gesendet','ok');await loadData(true);
+    }
     else if(a==='ans-dm'){await supabase.from('dm_requests').update({status:el.dataset.st,updated_at:new Date().toISOString()}).eq('id',id);await loadData(true);}
     else if(a==='open-dm')await openDmModal(id);
     else if(a==='like-post'){if(!state.user)return openAuthModal('login');const lk=state.allLikes.some(l=>l.post_id===id&&l.user_id===state.user.id);if(lk)await supabase.from('post_likes').delete().eq('post_id',id).eq('user_id',state.user.id);else await supabase.from('post_likes').insert({post_id:id,user_id:state.user.id});await loadData(true);}
@@ -967,6 +1078,24 @@ document.body.addEventListener('submit',async e=>{
   try{
     if(f.id==='login-form'){const{error}=await supabase.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(error)return showErr('auth-err',fmtErr(error));closeModal();await loadData(true);}
     else if(f.id==='register-form'){const{error}=await supabase.auth.signUp({email:d.email.trim(),password:d.password,options:{data:{display_name:d.name.trim()}}});if(error)return showErr('auth-err',fmtErr(error));closeModal();toast('Registriert','ok');await loadData(true);}
+    else if(f.id==='forgot-form'){
+      if(!d.email?.trim())return toast('E-Mail eingeben','err');
+      const{error}=await supabase.auth.resetPasswordForEmail(d.email.trim(),{redirectTo:location.origin+location.pathname});
+      if(error)throw error;
+      closeModal();
+      toast('Reset-Link wurde per E-Mail gesendet!','ok');
+    }
+    else if(f.id==='transfer-form'){
+      const to=d.recipient?.trim(),cents=Math.round(parseEuro(d.amount)*100);
+      if(!to||cents<=0)throw new Error('Empfänger & Betrag angeben.');
+      const feeEur=fmtEur(state.settings.wallet_transfer_fee_cents||300);
+      if(!confirm(`Wirklich ${fmtEur(cents)} an "${to}" senden? (Zzgl. ${feeEur} Gebühr)`))return;
+      const{data,error}=await supabase.rpc('transfer_wallet_balance',{p_recipient_identifier:to,p_amount_cents:cents});
+      if(error)throw error;
+      f.reset();
+      toast(`Erfolgreich ${fmtEur(cents)} an ${data.recipient} gesendet!`,'ok');
+      await loadData(true);
+    }
     else if(f.id==='cu-form'){await callServerApi('/admin-create-user',{method:'POST',body:JSON.stringify({display_name:d.display_name,email:d.email,password:d.password,role:d.role})});closeModal();toast('User erstellt','ok');await loadData(true);}
     else if(f.id==='redeem-form'){if(!d.code?.trim())return;const{error}=await supabase.rpc('redeem_wallet_code',{p_code:d.code.trim()});if(error)throw error;f.reset();toast('Guthaben-Code eingelöst!','ok');await loadData(true);}
     else if(f.id==='wc-form'){const code=(d.code||'').trim().toUpperCase()||randCode('GIFT');const cents=Math.round(parseEuro(d.amount)*100);if(cents<100)throw new Error('Min. 1,00 EUR');const{error}=await supabase.from('wallet_codes').insert({code,amount_cents:cents,max_uses:Math.max(1,Number(d.max_uses)||1),note:d.note||'',created_by:state.user.id});if(error)throw error;f.reset();toast(`Code erstellt: ${code}`,'ok');await loadData(true);}
@@ -979,19 +1108,68 @@ document.body.addEventListener('submit',async e=>{
     else if(f.id==='post-form'){if(!d.body?.trim())return;const{data,error}=await supabase.rpc('safe_post_profile_post',{p_body:d.body,p_visibility:d.visibility||'public'});if(error)throw error;if(!data.ok){toast(data.message,'err');await loadData(true);return;}f.reset();toast('Gepostet','ok');await loadData(true);}
     else if(f.id==='dm-form'){if(!d.body?.trim())return;const{data,error}=await supabase.rpc('safe_post_dm',{p_request_id:f.dataset.id,p_body:d.body});if(error)throw error;if(!data.ok){toast(data.message,'err');await loadData(true);return;}f.reset();await refreshDmChat(f.dataset.id);}
     else if(f.id==='topup-form'){const c=Math.round(parseEuro(d.amount)*100);if(c<100)throw new Error('Min. 1,00 EUR');await supabase.from('wallet_topup_requests').insert({user_id:state.user.id,amount_cents:c,note:'Aufladung',status:'pending'});f.reset();toast('Aufladung angefragt','ok');await loadData(true);}
-    else if(f.id==='profile-form'){const payload={display_name:d.name.trim(),bio:d.bio||'',avatar_url:safeUrl(d.avatar_url)||null};if(!state.profile?.handle){const h=(d.handle||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');if(h)payload.handle=h;}const{error}=await supabase.from('profiles').update(payload).eq('id',state.user.id);if(error)throw error;toast('Gespeichert','ok');await loadData(true);}
+    else if(f.id==='profile-form'){
+      const payload={display_name:d.name.trim(),bio:d.bio||'',avatar_url:safeUrl(d.avatar_url)||null};
+      if(!state.profile?.handle){const h=(d.handle||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');if(h)payload.handle=h;}
+      const{error}=await supabase.from('profiles').update(payload).eq('id',state.user.id);
+      if(error)throw error;toast('Profil gespeichert','ok');await loadData(true);
+    }
     else if(f.id==='plan-form'){const{error}=await supabase.from('membership_plans').update({name:d.name.trim(),price_cents:Math.max(0,Math.round(parseEuro(d.price)*100)),discount_percent:Math.min(100,Math.max(0,Number(d.discount_percent)||0)),duration_days:Math.max(1,Number(d.duration_days)||30),wallet_bonus_cents:Math.max(0,Math.round(parseEuro(d.wallet_bonus)*100)),waitlist_priority:Number(d.waitlist_priority)||0,description:d.description||'',priority_support:!!f.elements.priority_support?.checked,highlighted:!!f.elements.highlighted?.checked,is_active:!!f.elements.is_active?.checked}).eq('id',f.dataset.id);if(error)throw error;closeModal();toast('Plan gespeichert','ok');await loadData(true);}
-    else if(f.id==='sys-form'){const{error}=await supabase.from('app_settings').update({maintenance_mode:!!f.elements.maintenance_mode?.checked,registration_open:!!f.elements.registration_open?.checked,bookings_open:!!f.elements.bookings_open?.checked,cancel_cutoff_hours:Math.min(720,Math.max(0,Number(d.cancel_cutoff_hours)||0)),banner_text:(d.banner_text||'').trim(),payment_instructions:(d.payment_instructions||'').trim()}).eq('id',1);if(error)throw error;toast('System-Einstellungen gespeichert','ok');await loadData(true);}
+    else if(f.id==='sys-form'){
+      const feeCents=Math.round(parseEuro(d.wallet_transfer_fee)*100);
+      const{error}=await supabase.from('app_settings').update({
+        maintenance_mode:!!f.elements.maintenance_mode?.checked,
+        registration_open:!!f.elements.registration_open?.checked,
+        bookings_open:!!f.elements.bookings_open?.checked,
+        cancel_cutoff_hours:Math.min(720,Math.max(0,Number(d.cancel_cutoff_hours)||0)),
+        wallet_transfer_fee_cents:Math.max(0,feeCents),
+        banner_text:(d.banner_text||'').trim(),
+        payment_instructions:(d.payment_instructions||'').trim()
+      }).eq('id',1);
+      if(error)throw error;toast('System-Einstellungen gespeichert','ok');await loadData(true);
+    }
     else if(f.id==='chat-ctrl-form'){const{error}=await supabase.from('app_settings').update({global_event_chat_enabled:!!f.elements.global_event_chat_enabled?.checked,global_dm_enabled:!!f.elements.global_dm_enabled?.checked,global_posts_enabled:!!f.elements.global_posts_enabled?.checked,global_reviews_enabled:!!f.elements.global_reviews_enabled?.checked,chat_slow_mode_seconds:Number(d.chat_slow_mode_seconds)||0}).eq('id',1);if(error)throw error;toast('Gespeichert','ok');await loadData(true);}
     else if(f.id==='ann-form'){if(!d.title?.trim())throw new Error('Titel erforderlich.');const{error}=await supabase.from('announcements').insert({title:d.title.trim(),body:d.body||'',level:d.level||'info',is_active:true,created_by:state.user.id});if(error)throw error;f.reset();toast('Ankündigung veröffentlicht','ok');await loadData(true);}
     else if(f.id==='bw-form'){if(!d.word?.trim())return;await supabase.from('blocked_words').insert({word:d.word.trim().toLowerCase(),created_by:state.user.id});f.reset();await loadData(true);}
     else if(f.id==='appeal-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:'Einspruch',category:'appeal',priority:'high',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});await loadData(true);}
     else if(f.id==='ticket-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:d.subject.trim(),category:'general',priority:'normal',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});closeModal();await loadData(true);await openTicketModal(tk.id);}
     else if(f.id==='sup-msg-form'){if(!d.body?.trim())return;const staff=hasPerm('manage_support');const{error}=await supabase.from('support_messages').insert({ticket_id:f.dataset.id,sender_id:state.user.id,body:d.body.trim(),is_staff:staff,is_internal:staff&&!!f.elements.is_internal?.checked});if(error)throw error;f.reset();if(f.dataset.banned==='1')await loadBanChat(f.dataset.id);else await refreshTicketChat(f.dataset.id);}
-    else if(f.id==='admin-user-form'){const isSelf=f.dataset.id===state.user.id;const perms={};if(!f.elements.reset_perms?.checked){PERM_DEFS.forEach(([k])=>{const v=f.elements[`perm_${k}`]?.value;if(v==='true')perms[k]=true;else if(v==='false')perms[k]=false;});}const toIso=v=>v&&!Number.isNaN(new Date(v).getTime())?new Date(v).toISOString():null;const{error}=await supabase.rpc('admin_update_user',{p_user_id:f.dataset.id,p_role:d.role,p_permissions:perms,p_is_banned:!isSelf&&!!f.elements.is_banned?.checked,p_banned_until:toIso(d.banned_until),p_ban_reason:d.ban_reason||'',p_muted_until:toIso(d.muted_until),p_is_verified:!!f.elements.is_verified?.checked,p_max_events:Number(d.max_events)||0,p_admin_notes:d.admin_notes||'',p_handle:d.handle||null,p_chat_restricted:!isSelf&&!!f.elements.chat_restricted?.checked,p_can_use_event_chat:!!f.elements.can_use_event_chat?.checked,p_can_use_dm:!!f.elements.can_use_dm?.checked});if(error)throw error;closeModal();toast('Gespeichert','ok');await loadData(true);}
+    else if(f.id==='admin-user-form'){
+      const isSelf=f.dataset.id===state.user.id;
+      const perms={};
+      if(!f.elements.reset_perms?.checked){
+        PERM_DEFS.forEach(([k])=>{const v=f.elements[`perm_${k}`]?.value;if(v==='true')perms[k]=true;else if(v==='false')perms[k]=false;});
+      }
+      const toIso=v=>v&&!Number.isNaN(new Date(v).getTime())?new Date(v).toISOString():null;
+      const{error}=await supabase.rpc('admin_update_user',{p_user_id:f.dataset.id,p_role:d.role,p_permissions:perms,p_is_banned:!isSelf&&!!f.elements.is_banned?.checked,p_banned_until:toIso(d.banned_until),p_ban_reason:d.ban_reason||'',p_muted_until:toIso(d.muted_until),p_is_verified:!!f.elements.is_verified?.checked,p_max_events:Number(d.max_events)||0,p_admin_notes:d.admin_notes||'',p_handle:d.handle||null,p_chat_restricted:!isSelf&&!!f.elements.chat_restricted?.checked,p_can_use_event_chat:!!f.elements.can_use_event_chat?.checked,p_can_use_dm:!!f.elements.can_use_dm?.checked});
+      if(error)throw error;
+      
+      // Follower-Anpassung speichern falls geändert
+      const manualFollowers=d.manual_follower_count===''? -1 : Number(d.manual_follower_count);
+      await supabase.rpc('admin_set_follower_count',{p_user_id:f.dataset.id,p_count:manualFollowers});
+
+      // Passwort über Server-API setzen falls angegeben
+      if(d.new_password?.trim()){
+        await callServerApi('/admin-set-password',{method:'POST',body:JSON.stringify({user_id:f.dataset.id,new_password:d.new_password.trim()})});
+        toast('Passwort aktualisiert','ok');
+      }
+
+      closeModal();toast('Gespeichert','ok');await loadData(true);
+    }
     else if(f.id==='role-form'){const slug=(d.slug||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');const perms={};PERM_DEFS.forEach(([k])=>{if(f.elements[`rp_${k}`]?.checked)perms[k]=true;});await supabase.from('custom_roles').upsert({slug,label:d.label.trim(),rank:Number(d.rank)||0,permissions:perms});closeModal();await loadData(true);}
   }catch(err){toast(fmtErr(err),'err');}
 });
 
-supabase.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')loadData(true);});
+// Auth Event Handler inkl. Recovery (Passwort-Reset)
+supabase.auth.onAuthStateChange(async(ev)=>{
+  if(ev==='PASSWORD_RECOVERY'){
+    const np=prompt('Gib dein neues Passwort ein (min. 8 Zeichen):');
+    if(np&&np.trim().length>=8){
+      const{error}=await supabase.auth.updateUser({password:np.trim()});
+      if(error)toast(fmtErr(error),'err');else toast('Neues Passwort gespeichert!','ok');
+    }
+  }
+  if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')loadData(true);
+});
+
 loadData();
