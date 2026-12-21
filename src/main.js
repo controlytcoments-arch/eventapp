@@ -64,7 +64,7 @@ const state={
   myBookings:[],myFavs:new Set(),myFollows:new Set(),notifications:[],announcements:[],staffRows:[],
   myTickets:[],myMemReqs:[],myTx:[],posts:[],allLikes:[],dms:[],
   admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[],walletCodes:[]},
-  openEventId:null,detailTab:'info',openTicketId:null,openTicketMeta='',openDmId:null,
+  openEventId:null,detailTab:'info',openTicketId:null,openTicketMeta:'',openDmId:null,
   attEventId:null,attRows:[],attQ:'',attStatus:'all',
   rtOn:false,loadSeq:0,saving:false,
 };
