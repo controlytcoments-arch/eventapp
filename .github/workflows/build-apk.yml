@@ -99,7 +99,27 @@ jobs:
           print("Android-Icons erfolgreich erstellt!")
           PY
 
-      - name: Build Debug APK
+      - name: Register Android Deep-Link (Google OAuth)
+        run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              txt = f.read()
+          if "login-callback" not in txt:
+              intent = '''            <intent-filter>
+                  <action android:name="android.intent.action.VIEW" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <category android:name="android.intent.category.BROWSABLE" />
+                  <data android:scheme="de.eventapp.mobile" android:host="login-callback" />
+              </intent-filter>
+          </activity>'''
+              txt = txt.replace("</activity>", intent, 1)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(txt)
+              print("Android Deep-Link eingetragen!")
+          else:
+              print("Android Deep-Link bereits vorhanden.")
+          PY - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
