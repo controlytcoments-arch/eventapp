@@ -142,3 +142,19 @@ body.vip-frame .avatar{box-shadow:0 0 0 3px #f59e0b,0 6px 24px rgba(245,158,11,.
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 @media print{header,nav,#banner-root,.no-print{display:none!important}.modal-backdrop{position:static;background:none}.modal-panel{max-height:none;box-shadow:none;max-width:100%}}
+/* --- V12: Ultra Membership Styles --- */
+body.ultra-frame .avatar{
+  box-shadow: 0 0 0 3px #f59e0b, 0 0 0 6px #ec4899, 0 8px 30px rgba(236,72,153,.55);
+}
+.plan-card.ultra-plan{
+  border: 2px solid #ec4899;
+  background: linear-gradient(135deg, rgba(245,158,11,.06), rgba(236,72,153,.08));
+  box-shadow: 0 12px 34px rgba(236,72,153,.22);
+}
+.tag-ultra-glow{
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  color: #fff;
+  font-weight: 900;
+  letter-spacing: .05em;
+  box-shadow: 0 4px 14px rgba(236,72,153,.45);
+}
