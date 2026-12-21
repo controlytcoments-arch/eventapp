@@ -282,7 +282,9 @@ async function loadData(silent=false){
       if(hasAdmin()){
         const[ap,rp,al,amr,apy,atk,abw,awl,atu,awc]=await Promise.all([
           hasPerm('manage_roles')||hasPerm('ban_users')||hasPerm('mute_users')||hasPerm('manage_memberships')||hasPerm('confirm_payments')?supabase.from('profiles').select('*').order('created_at',{ascending:false}):{data:[]},
-          hasPerm('moderate_comments')?supabase.from('reports').select('*').order('created_at',{ascending:false}):{data:[]},
+          hasPerm('moderate_comments')
+            ? supabase.rpc('get_admin_reports_v2').then(res=>res.error ? supabase.from('reports').select('*').order('created_at',{ascending:false}) : res)
+            : {data:[]},
           hasPerm('view_audit_logs')?supabase.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(100):{data:[]},
           hasPerm('manage_memberships')?supabase.from('membership_requests').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('confirm_payments')||hasPerm('manage_all_events')?supabase.rpc('get_all_pending_payments'):{data:[]},
@@ -333,7 +335,7 @@ function renderCommunity(na){
     ${state.commTab==='users'?`<div class="stack"><input class="input" id="social-q" placeholder="User oder @handle suchen..." value="${esc(state.socialQ)}"><div class="grid-cards">${users.map(u=>{const f=state.myFollows.has(u.id);return `<div class="card pad row between wrap-row"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${u.id}"><div class="avatar avatar-sm">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div>${state.user&&u.id!==state.user.id?`<div class="row"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${u.id}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-dm" data-id="${u.id}">${ic('msg',13)}</button></div>`:''}</div>`;}).join('')}</div></div>`
     :state.commTab==='dms'?`<div class="stack">${state.user?state.dms.map(d=>{const o=state.pp[d.sender_id===state.user.id?d.recipient_id:d.sender_id],i=d.recipient_id===state.user.id&&d.status==='pending';return `<div class="card pad row between wrap-row"><div><strong>${esc(o?.display_name||'User')}</strong> <span class="status-pill s-${d.status}">${esc(d.status)}</span><div class="xs muted">${esc(d.intro_message||'Direktnachricht')}</div></div><div class="row">${i?`<button class="btn btn-ok btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="accepted">Annehmen</button><button class="btn btn-danger btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="rejected">Ablehnen</button>`:d.status==='accepted'?`<button class="btn btn-primary btn-sm" type="button" data-action="open-dm" data-id="${d.id}">${ic('msg',13)} Chat</button>`:''}</div></div>`;}).join('')||'<div class="card pad muted">Keine DMs.</div>':'<div class="card pad muted">Bitte einloggen.</div>'}</div>`
     :`<div class="stack">${state.user?`<form id="post-form" class="card pad stack" novalidate><textarea class="input" name="body" rows="2" placeholder="Textbeitrag posten..."></textarea><div class="row between"><select name="visibility" style="width:160px"><option value="public">Öffentlich</option><option value="followers_only">Nur Follower</option></select><button class="btn btn-acc btn-sm" type="submit">${ic('send',13)} Posten</button></div></form>`:''}
-    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}"><div class="avatar avatar-sm">${esc((a?.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="user" data-id="${p.id}">${ic('flag',12)}</button>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div></div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
+    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}"><div class="avatar avatar-sm">${esc((a?.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="post" data-id="${p.id}">${ic('flag',12)}</button>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div></div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
   </div>`;
 }
 
@@ -437,17 +439,34 @@ function renderAdmin(na){
       <div class="row between wrap-row"><h3 style="margin:0">Meldungen (${reps.length})</h3>
         <div class="chip-row">${[['open','Offen'],['resolved','Erledigt'],['dismissed','Verworfen'],['all','Alle']].map(([k,l])=>`<button class="chip ${state.repFilter===k?'active':''}" type="button" data-action="repf" data-val="${k}">${l}</button>`).join('')}</div>
       </div>
-      ${reps.map(r=>`<div class="card pad row between wrap-row" style="background:var(--surface-2)">
-        <div style="flex:1;min-width:200px">
-          <div class="row wrap-row"><span class="status-pill s-${r.status}">${esc(r.status)}</span> <span class="tag tag-soft">${esc(r.target_type)}</span> <span class="xs muted">von ${esc(state.pp[r.reporter_id]?.display_name||'User')} · ${fmtDate(r.created_at)}</span></div>
-          <div class="small" style="margin-top:.25rem"><strong>Grund:</strong> ${esc(r.reason)}</div>
-          <div class="xs muted">Ziel-ID: <code>${esc(r.target_id)}</code></div>
+      ${reps.map(r=>`<div class="card pad stack" style="background:var(--surface-2)">
+        <div class="row between wrap-row">
+          <div class="row wrap-row">
+            <span class="status-pill s-${r.status}">${esc(r.status)}</span>
+            <span class="tag tag-soft">${esc(r.target_type)}</span>
+            <span class="xs muted">Gemeldet von <strong>${esc(r.reporter_name||state.pp[r.reporter_id]?.display_name||'User')}</strong> · ${fmtDate(r.created_at)}</span>
+          </div>
+          <div class="row wrap-row">
+            ${r.target_type==='event'?`<button class="btn btn-ghost btn-sm" type="button" data-action="detail" data-id="${esc(r.target_id)}">Event</button>`:''}
+            ${r.target_author_id?`<button class="btn btn-ghost btn-sm" type="button" data-action="edit-user" data-id="${r.target_author_id}">${ic('sliders',12)} Autor / Host</button>`:''}
+            ${['comment','event','post'].includes(r.target_type)&&r.status==='open'&&r.target_exists!==false?`<button class="btn btn-danger btn-sm" type="button" data-action="del-rep-target" data-id="${r.id}" data-type="${esc(r.target_type)}" data-tid="${esc(r.target_id)}">${ic('trash',12)} Ziel löschen</button>`:''}
+            ${r.status==='open'?`<button class="btn btn-ok btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="resolved">Erledigt</button><button class="btn btn-ghost btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="dismissed">Verwerfen</button>`:''}
+          </div>
         </div>
-        <div class="row wrap-row">
-          ${r.target_type==='event'?`<button class="btn btn-ghost btn-sm" type="button" data-action="detail" data-id="${esc(r.target_id)}">Event</button>`:''}
-          ${['comment','event'].includes(r.target_type)&&r.status==='open'?`<button class="btn btn-danger btn-sm" type="button" data-action="del-rep-target" data-id="${r.id}" data-type="${esc(r.target_type)}" data-tid="${esc(r.target_id)}">Ziel löschen</button>`:''}
-          ${r.status==='open'?`<button class="btn btn-ok btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="resolved">Erledigt</button><button class="btn btn-ghost btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="dismissed">Verwerfen</button>`:''}
+
+        <div class="small" style="padding:.45rem .65rem;border-radius:8px;background:var(--surface);border:1px solid var(--line)">
+          <strong>Meldegrund:</strong> <span style="color:var(--err);font-weight:700">${esc(r.reason)}</span>
         </div>
+
+        <div style="padding:.65rem .85rem;border-radius:10px;background:var(--surface);border-left:3.5px solid var(--err);box-shadow:var(--sh1)">
+          <div class="row between wrap-row" style="margin-bottom:.3rem">
+            <strong class="xs" style="text-transform:uppercase;letter-spacing:.04em;color:var(--err)">${ic('alert',11)} Gemeldeter Inhalt: ${esc(r.target_title||r.target_type)}</strong>
+            ${r.target_author_name?`<span class="xs muted">Verfasser: <strong>${esc(r.target_author_name)}</strong> ${r.target_extra?`(${esc(r.target_extra)})`:''}</span>`:''}
+          </div>
+          <div class="small" style="white-space:pre-line;line-height:1.45">${esc(r.target_body||'(Inhalt nicht verfügbar)')}</div>
+        </div>
+
+        <div class="xs muted">Ziel-ID: <code>${esc(r.target_id)}</code></div>
       </div>`).join('')||'<div class="small muted">Keine Meldungen in dieser Ansicht.</div>'}
     </div>`
 
@@ -828,6 +847,7 @@ document.body.addEventListener('click',async e=>{
       const t=el.dataset.type,tid=el.dataset.tid;
       if(t==='comment'){const{error}=await supabase.from('comments').delete().eq('id',tid);if(error)throw error;}
       else if(t==='event'){const{error}=await supabase.from('events').delete().eq('id',tid);if(error)throw error;}
+      else if(t==='post'){const{error}=await supabase.from('profile_posts').delete().eq('id',tid);if(error)throw error;}
       await supabase.from('reports').update({status:'resolved',resolved_by:state.user.id}).eq('id',id);
       toast('Ziel gelöscht & Meldung erledigt','ok');await loadData(true);
     }
@@ -881,7 +901,31 @@ document.body.addEventListener('click',async e=>{
     else if(a==='pin-msg'){await supabase.from('event_messages').update({is_pinned:el.dataset.pin==='true'}).eq('id',id);await refreshEventChat(state.openEventId);}
     else if(a==='del-msg'){await supabase.from('event_messages').delete().eq('id',id);await refreshEventChat(state.openEventId);}
     else if(a==='del-comment'){await supabase.from('comments').delete().eq('id',id);await openDetailModal(el.dataset.ev,true);}
-    else if(a==='report'){if(!state.user)return openAuthModal('login');const r=prompt('Grund:');if(!r)return;await supabase.from('reports').insert({reporter_id:state.user.id,target_type:el.dataset.type,target_id:id,reason:r});toast('Gemeldet','ok');}
+    else if(a==='report'){
+      if(!state.user)return openAuthModal('login');
+      const r=prompt('Grund für Meldung:');
+      if(!r?.trim())return;
+      const type=el.dataset.type, tid=id;
+      let snap='';
+      if(type==='comment'){
+        const box=el.closest('.card');
+        snap=box?.querySelector('.small')?.innerText||'';
+      }else if(type==='post'){
+        const box=el.closest('.post-card');
+        snap=box?.querySelector('[style*="white-space"]')?.innerText||'';
+      }else if(type==='event'){
+        const ev=state.events.find(x=>x.id===tid);
+        snap=ev?`${ev.title}: ${ev.description}`:'';
+      }
+      await supabase.from('reports').insert({
+        reporter_id:state.user.id,
+        target_type:type,
+        target_id:tid,
+        reason:r.trim(),
+        target_snapshot:snap||null
+      });
+      toast('Gemeldet','ok');
+    }
     else if(a==='follow'){if(!state.user)return openAuthModal('login');if(state.myFollows.has(id)){await supabase.from('follows').delete().eq('follower_id',state.user.id).eq('organizer_id',id);state.myFollows.delete(id);}else{await supabase.from('follows').insert({follower_id:state.user.id,organizer_id:id});state.myFollows.add(id);}render(true);}
     else if(a==='req-dm'){if(!state.user)return openAuthModal('login');const intro=prompt('Nachricht:')||'Hallo!';const{error}=await supabase.from('dm_requests').insert({sender_id:state.user.id,recipient_id:id,intro_message:intro,status:'pending'});if(error)throw error;toast('Anfrage gesendet','ok');await loadData(true);}
     else if(a==='ans-dm'){await supabase.from('dm_requests').update({status:el.dataset.st,updated_at:new Date().toISOString()}).eq('id',id);await loadData(true);}
