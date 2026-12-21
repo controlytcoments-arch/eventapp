@@ -202,7 +202,7 @@ let rtCh=null,rtTm=null;
 const sched=()=>{clearTimeout(rtTm);rtTm=setTimeout(()=>loadData(true),180);};
 function initRT(){
   if(rtCh)return;
-  rtCh=supabase.channel('ea-v8-live')
+  rtCh=supabase.channel('ea-v9-live')
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'live_board_entries'},p=>showLiveBoard(p.new))
     .on('postgres_changes',{event:'*',schema:'public',table:'support_messages'},()=>{const ap=state.myTickets.find(t=>t.category==='appeal'&&t.status!=='closed');if(isBannedNow()&&ap)loadBanChat(ap.id);if(state.openTicketId)refreshTicketChat(state.openTicketId);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'dm_messages'},()=>{if(state.openDmId)refreshDmChat(state.openDmId);})
@@ -306,13 +306,11 @@ async function loadData(silent=false){
   finally{if(seq===state.loadSeq){updateChrome();if(renderBanned())return;if(!silent||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))render(true);}}
 }
 
-// VIEWS
 function renderEvents(na){
   let list=state.events.filter(e=>e.status==='published'||isScan(e)||hasPerm('approve_events'));
   if(state.cat==='Ultra')list=list.filter(e=>e.is_ultra);
   else if(state.cat!=='Alle')list=list.filter(e=>e.category===state.cat);
   if(state.q.trim()){const q=state.q.toLowerCase();list=list.filter(e=>`${e.title} ${e.location} ${e.description}`.toLowerCase().includes(q));}
-  // Sortierung: 1) Ultra Event, 2) Veranstalter mit Haken (verified), 3) Highlight, 4) Datum
   list.sort((a,b)=>(eventPriority(b)-eventPriority(a))||a.starts_at.localeCompare(b.starts_at));
   const feat=list.find(e=>e.is_ultra&&e.status==='published')||list.find(e=>e.is_featured&&e.status==='published')||list.find(e=>e.status==='published');
   const pl=activePlan();
@@ -452,7 +450,6 @@ function renderProfile(na){
 
 function render(na){updateChrome();if(renderBanned())return;if(state.view==='events')renderEvents(na);else if(state.view==='community')renderCommunity(na);else if(state.view==='bookings')renderBookings(na);else if(state.view==='support')renderSupport(na);else if(state.view==='manage')renderManage(na);else if(state.view==='admin')renderAdmin(na);else renderProfile(na);}
 
-// EVENT-DETAIL
 async function refreshEventChat(evId){
   const box=document.getElementById('ev-chat');if(!box)return;
   const ev=state.events.find(e=>e.id===evId);
@@ -511,7 +508,6 @@ async function openDetailModal(evId, keepTab=false){
   if(!lk&&state.detailTab==='polls')await refreshEventPolls(evId);
 }
 
-// TEILNEHMER + ADMIN-STORNO MIT ERSTATTUNG
 function renderAttTable(){
   const box=document.getElementById('att-box');if(!box)return;
   let rows=[...state.attRows];
@@ -614,20 +610,27 @@ async function saveEventForm(){
 }
 
 function openAuthModal(tab='login'){openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">${tab==='login'?'Login':'Registrieren'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><button class="btn btn-google" type="button" data-action="google-login">Mit Google fortfahren</button><div id="auth-err" class="alert alert-err hidden" style="margin:.6rem 0"></div><form id="${tab==='login'?'login-form':'register-form'}" class="stack" style="margin-top:.7rem" novalidate>${tab==='register'?'<input class="input" name="name" placeholder="Name">':''}<input class="input" name="email" type="email" placeholder="E-Mail"><input class="input" name="password" type="password" placeholder="Passwort"><button class="btn btn-primary" type="submit">${tab==='login'?'Einloggen':'Registrieren'}</button></form><div class="row between" style="margin-top:.5rem"><button class="link-btn small" type="button" data-action="auth-tab" data-val="${tab==='login'?'register':'login'}">${tab==='login'?'Konto erstellen':'Zum Login'}</button></div>`);}
-function openPlansModal(){   const activePl=activePlan(),cur=activePl?.slug||'free',hasActive=!!activePl;   openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">Memberships &amp; alle Funktionen</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>     ${hasActive?`<div class="alert" style="margin-bottom:.7rem"><span>Aktives Membership: <strong>${esc(activePl.name)}</strong>. Zum Wechseln musst du es zuerst kündigen.</span><button class="btn btn-danger btn-sm" type="button" data-action="cancel-my-mem">Kündigen</button></div>`:''}     <div class="stack">${state.plans.filter(p=>p.is_active).map(pl=>{       const perks=Array.isArray(pl.perk_list)?pl.perk_list:[];       return `<div class="plan-card ${pl.highlighted?'hl':''}">         <div class="row between wrap-row"><strong style="font-size:1.05rem;color:${esc(pl.badge_color)}">${esc(pl.name)} (${perks.length} Vorteile)</strong><strong>${fmtPrice(pl.price_cents)}</strong></div>         <div class="xs muted">${esc(pl.description)} ${pl.discount_percent?`· ${pl.discount_percent}% Event-Rabatt`:''} ${pl.priority_support?'· Priority-Support':''}</div>         <div class="perk-list">${perks.map(pk=>`<div class="perk-row"><span style="color:var(--ok)">${ic('check',12)}</span><span>${esc(pk)}</span></div>`).join('')}</div>         ${cur===pl.slug?`<div class="row wrap-row"><span class="status-pill s-approved">Aktiver Plan</span><button class="btn btn-danger btn-sm" type="button" data-action="cancel-my-mem">Membership kündigen</button></div>`           :pl.slug==='free'?''           :hasActive?`<span class="xs muted">${ic('lock',11)} Erst aktuelles Membership kündigen, um zu wechseln.</span>`           :`<div class="row wrap-row"><button class="btn btn-acc btn-sm" type="button" data-action="buy-mem-wallet" data-id="${pl.id}">Mit Guthaben kaufen</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-plan" data-id="${pl.id}">Anfragen</button></div>`}       </div>`;     }).join('')}</div>`); }
-  const cur=state.profile?.membership_tier||'free';
+
+function openPlansModal(){
+  const activePl=activePlan(),cur=activePl?.slug||'free',hasActive=!!activePl;
   openModal(`<div class="row between" style="margin-bottom:.75rem"><h3 style="margin:0">Memberships &amp; alle Funktionen</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
+    ${hasActive?`<div class="alert" style="margin-bottom:.7rem"><span>Aktives Membership: <strong>${esc(activePl.name)}</strong>. Zum Wechseln musst du es zuerst kündigen.</span><button class="btn btn-danger btn-sm" type="button" data-action="cancel-my-mem">Kündigen</button></div>`:''}
     <div class="stack">${state.plans.filter(p=>p.is_active).map(pl=>{
       const perks=Array.isArray(pl.perk_list)?pl.perk_list:[];
       return `<div class="plan-card ${pl.highlighted?'hl':''}">
         <div class="row between wrap-row"><strong style="font-size:1.05rem;color:${esc(pl.badge_color)}">${esc(pl.name)} (${perks.length} Vorteile)</strong><strong>${fmtPrice(pl.price_cents)}</strong></div>
         <div class="xs muted">${esc(pl.description)} ${pl.discount_percent?`· ${pl.discount_percent}% Event-Rabatt`:''} ${pl.priority_support?'· Priority-Support':''}</div>
         <div class="perk-list">${perks.map(pk=>`<div class="perk-row"><span style="color:var(--ok)">${ic('check',12)}</span><span>${esc(pk)}</span></div>`).join('')}</div>
-        ${cur===pl.slug?'<span class="status-pill s-approved" style="align-self:flex-start">Aktiver Plan</span>':pl.slug==='free'?'':`<div class="row wrap-row"><button class="btn btn-acc btn-sm" type="button" data-action="buy-mem-wallet" data-id="${pl.id}">Mit Guthaben kaufen</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-plan" data-id="${pl.id}">Anfragen</button></div>`}
+        ${cur===pl.slug?`<div class="row wrap-row"><span class="status-pill s-approved">Aktiver Plan</span><button class="btn btn-danger btn-sm" type="button" data-action="cancel-my-mem">Membership kündigen</button></div>`
+          :pl.slug==='free'?''
+          :hasActive?`<span class="xs muted">${ic('lock',11)} Erst aktuelles Membership kündigen, um zu wechseln.</span>`
+          :`<div class="row wrap-row"><button class="btn btn-acc btn-sm" type="button" data-action="buy-mem-wallet" data-id="${pl.id}">Mit Guthaben kaufen</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-plan" data-id="${pl.id}">Anfragen</button></div>`}
       </div>`;
     }).join('')}</div>`);
 }
+
 function openUserProfileModal(uid){const u=state.pp[uid];if(!u)return;const f=state.myFollows.has(uid),posts=state.posts.filter(p=>p.author_id===uid);openModal(`<div class="row between" style="margin-bottom:.75rem"><div class="row"><div class="avatar">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',13)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><p class="small">${esc(u.bio||'Keine Bio.')}</p>${state.user&&uid!==state.user.id?`<div class="row" style="margin-bottom:.7rem"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${uid}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-primary btn-sm" type="button" data-action="req-dm" data-id="${uid}">${ic('msg',13)} DM</button></div>`:''}<div class="stack">${posts.map(p=>`<div class="post-card"><div class="small">${esc(p.body)}</div></div>`).join('')||'<div class="xs muted">Keine Beiträge.</div>'}</div>`);}
+
 function openAdminUserModal(uid){
   const p=state.admin.profiles.find(x=>x.id===uid);if(!p)return;const isSelf=p.id===state.user.id;
   const mutedUntil=p.muted_until?new Date(new Date(p.muted_until).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';
@@ -736,8 +739,9 @@ document.body.addEventListener('click',async e=>{
     else if(a==='fav'){if(!state.user)return openAuthModal('login');if(state.myFavs.has(id)){await supabase.from('favorites').delete().eq('user_id',state.user.id).eq('event_id',id);state.myFavs.delete(id);}else{await supabase.from('favorites').insert({user_id:state.user.id,event_id:id});state.myFavs.add(id);}render(true);}
     else if(a==='book'){if(!state.user)return openAuthModal('login');const f=document.getElementById('book-form'),d=Object.fromEntries(new FormData(f).entries());const{data,error}=await supabase.rpc('book_event_v2',{p_event_id:id,p_seats:Number(d.seats)||1,p_tier_name:d.tier||null,p_promo_code:d.promo||null,p_invite_code:d.invite||null,p_custom_answer:d.answer||'',p_show_on_board:!!f.elements.show_on_board?.checked});if(error)return showErr('book-err',fmtErr(error));toast(data.status==='awaiting_payment'?'Reserviert - jetzt bezahlen':'Gebucht','ok');await loadData(true);await openDetailModal(id,true);}
     else if(a==='pay-wallet'){const{error}=await supabase.rpc('pay_booking_with_wallet',{p_booking_id:id});if(error)throw error;toast('Mit Guthaben bezahlt!','ok');closeModal();await loadData(true);}
-    else if(a==='cancel-my-mem'){if(!confirm('Aktives Membership wirklich sofort kündigen? Danach kannst du jederzeit ein anderes wählen.'))return;const{error}=await supabase.rpc('cancel_my_membership');if(error)throw error;toast('Membership gekündigt','ok');closeModal();await loadData(true);}{const{error}=await supabase.rpc('buy_membership_with_wallet',{p_plan_id:id});if(error)throw error;toast('Membership aktiv!','ok');closeModal();await loadData(true);}
-    else if(a==='req-plan'){if(!state.user)return openAuthModal('login');await supabase.from('membership_requests').insert({user_id:state.user.id,plan_id:id,status:'pending',payment_note:prompt('Hinweis:')||''});toast('Angefragt','ok');await loadData(true);}
+    else if(a==='cancel-my-mem'){if(!confirm('Aktives Membership wirklich sofort kündigen? Danach kannst du jederzeit ein anderes wählen.'))return;const{error}=await supabase.rpc('cancel_my_membership');if(error)throw error;toast('Membership gekündigt','ok');closeModal();await loadData(true);}
+    else if(a==='buy-mem-wallet'){const{error}=await supabase.rpc('buy_membership_with_wallet',{p_plan_id:id});if(error)throw error;toast('Membership aktiv!','ok');closeModal();await loadData(true);}
+    else if(a==='req-plan'){if(!state.user)return openAuthModal('login');const{error}=await supabase.from('membership_requests').insert({user_id:state.user.id,plan_id:id,status:'pending',payment_note:prompt('Hinweis:')||''});if(error)throw error;toast('Angefragt','ok');await loadData(true);}
     else if(a==='rev-mem'){await supabase.rpc('review_membership_request',{p_req_id:id,p_approve:el.dataset.ok==='1',p_days:Number(el.dataset.days),p_admin_note:''});await loadData(true);}
     else if(a==='revoke-mem'){if(!confirm('Entfernen?'))return;await supabase.rpc('revoke_membership',{p_user_id:id,p_note:'Admin'});closeModal();await loadData(true);}
     else if(a==='rev-topup'){await supabase.rpc('review_topup_request',{p_req_id:id,p_approve:el.dataset.ok==='1'});await loadData(true);}
