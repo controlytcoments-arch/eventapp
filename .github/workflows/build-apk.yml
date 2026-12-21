@@ -7,7 +7,7 @@ jobs:
   android-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -15,6 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
       - name: Build Web & Sync Android
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -24,15 +25,86 @@ jobs:
           npm run build
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+
+      - name: Generate Android App Icons
+        run: |
+          echo "Inhalt von assets/:"
+          ls -la assets/ || true
+          ICON=""
           if [ -f "assets/icon-only.png" ]; then
-            npm install --no-save @capacitor/assets
-            npx capacitor-assets generate --android --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'
+            ICON="assets/icon-only.png"
+          else
+            ICON=$(find assets/ -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | head -n 1 || true)
           fi
+          if [ -z "$ICON" ]; then
+            echo "FEHLER: Kein Icon-Bild im Ordner assets/ gefunden!"
+            exit 1
+          fi
+          echo "Verwende Icon: $ICON"
+          python3 -m pip install --quiet pillow
+          ICON_PATH="$ICON" python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open(os.environ["ICON_PATH"]).convert("RGBA")
+          bg_color = (15, 23, 42, 255) # #0f172a
+
+          def make_square(size, round_mask=False):
+              canvas = Image.new("RGBA", (size, size), bg_color)
+              resized = src.resize((size, size), Image.Resampling.LANCZOS)
+              canvas.paste(resized, (0, 0), resized)
+              if round_mask:
+                  mask = Image.new("L", (size, size), 0)
+                  ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+                  out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                  out.paste(canvas, (0, 0), mask)
+                  return out
+              return canvas
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+          res_root = "android/app/src/main/res"
+          for folder, (legacy, fg) in densities.items():
+              d = os.path.join(res_root, folder)
+              os.makedirs(d, exist_ok=True)
+              make_square(legacy, False).save(os.path.join(d, "ic_launcher.png"))
+              make_square(legacy, True).save(os.path.join(d, "ic_launcher_round.png"))
+              fg_img = Image.new("RGBA", (fg, fg), (0, 0, 0, 0))
+              inner = int(fg * 0.68)
+              resized = src.resize((inner, inner), Image.Resampling.LANCZOS)
+              fg_img.paste(resized, ((fg - inner) // 2, (fg - inner) // 2), resized)
+              fg_img.save(os.path.join(d, "ic_launcher_foreground.png"))
+
+          vals = os.path.join(res_root, "values")
+          os.makedirs(vals, exist_ok=True)
+          with open(os.path.join(vals, "app_icon_bg.xml"), "w") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?><resources><color name="app_icon_bg">#0F172A</color></resources>\n')
+
+          anydpi = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi, exist_ok=True)
+          xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/app_icon_bg"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          '''
+          for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi, name), "w") as f:
+                  f.write(xml)
+          print("Android-Icons erfolgreich erstellt!")
+          PY
+
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
