@@ -64,7 +64,7 @@ const state={
   myBookings:[],myFavs:new Set(),myFollows:new Set(),notifications:[],announcements:[],staffRows:[],
   myTickets:[],myMemReqs:[],myTx:[],posts:[],allLikes:[],dms:[],
   admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[],walletCodes:[]},
-  openEventId:null,detailTab:'info',openTicketId:null,openTicketMeta:'',openDmId:null,
+  openEventId:null,detailTab:'info',openTicketId:null,openTicketMeta='',openDmId:null,
   attEventId:null,attRows:[],attQ:'',attStatus:'all',
   rtOn:false,loadSeq:0,saving:false,
 };
@@ -160,7 +160,8 @@ function renderBanned(){
 function updateChrome(){
   const pl=activePlan();
   document.body.classList.toggle('pro-frame',!!pl&&pl.slug==='pro');
-  document.body.classList.toggle('vip-frame',!!pl&&pl.rank>=20);
+  document.body.classList.toggle('vip-frame',!!pl&&pl.slug==='vip');
+  document.body.classList.toggle('ultra-frame',!!pl&&pl.rank>=30);
   const items=[['events','Events','calendar'],['community','Community','users'],['bookings','Tickets','ticket'],['support','Support','life']];
   if(canStudio())items.push(['manage','Studio','plus']);
   if(hasAdmin())items.push(['admin','Admin','shield']);
@@ -730,7 +731,8 @@ function openPlansModal(){
     ${hasActive?`<div class="alert" style="margin-bottom:.7rem"><span>Aktives Membership: <strong>${esc(activePl.name)}</strong>. Zum Wechseln musst du es zuerst kündigen.</span><button class="btn btn-danger btn-sm" type="button" data-action="cancel-my-mem">Kündigen</button></div>`:''}
     <div class="stack">${state.plans.filter(p=>p.is_active).map(pl=>{
       const perks=Array.isArray(pl.perk_list)?pl.perk_list:[];
-      return `<div class="plan-card ${pl.highlighted?'hl':''}">
+      const isUltra=pl.rank>=30;
+      return `<div class="plan-card ${isUltra?'ultra-plan':pl.highlighted?'hl':''}">
         <div class="row between wrap-row"><strong style="font-size:1.05rem;color:${esc(pl.badge_color)}">${esc(pl.name)} (${perks.length} Vorteile)</strong><strong>${fmtPrice(pl.price_cents)}</strong></div>
         <div class="xs muted">${esc(pl.description)} ${pl.discount_percent?`· ${pl.discount_percent}% Event-Rabatt`:''} ${pl.priority_support?'· Priority-Support':''}</div>
         <div class="perk-list">${perks.map(pk=>`<div class="perk-row"><span style="color:var(--ok)">${ic('check',12)}</span><span>${esc(pk)}</span></div>`).join('')}</div>
