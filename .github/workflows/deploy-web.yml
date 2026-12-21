@@ -15,16 +15,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Prepare Rounded Web Logo
+        run: |
+          mkdir -p public
+          ICON=""
+          if [ -f "assets/icon-only.png" ]; then
+            ICON="assets/icon-only.png"
+          else
+            ICON=$(find assets/ -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -n "$ICON" ]; then
+            python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
+            ICON_PATH="$ICON" python3 - <<'PY'
+            import os
+            from PIL import Image, ImageDraw
+
+            src = Image.open(os.environ["ICON_PATH"]).convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (256, 256), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, 255, 255), radius=64, fill=255)
+            out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+            out.paste(src, (0, 0), mask)
+            out.save("public/logo.png", "PNG")
+            out.resize((64, 64), Image.Resampling.LANCZOS).save("public/favicon.png", "PNG")
+            print("Abgerundetes Web-Logo & Favicon erstellt!")
+            PY
+          fi
+
       - name: Install & Build Web App
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -32,9 +56,25 @@ jobs:
         run: |
           npm install
           npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
+    steps:
+      - run: sleep 4
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 10
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
