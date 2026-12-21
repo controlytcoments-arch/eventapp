@@ -24,6 +24,10 @@ jobs:
           npm run build
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          if [ -f "assets/icon-only.png" ]; then
+            npm install --no-save @capacitor/assets
+            npx capacitor-assets generate --android --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'
+          fi
       - name: Build Debug APK
         run: |
           cd android
