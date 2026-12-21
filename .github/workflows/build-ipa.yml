@@ -24,7 +24,25 @@ jobs:
             npx capacitor-assets generate --ios --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'
           fi
           npx cap sync ios
-      - name: Build Unsigned iOS Archive
+      - name: Register iOS URL Scheme (Google OAuth)
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          p = "ios/App/App/Info.plist"
+          with open(p, "rb") as f:
+              pl = plistlib.load(f)
+          types = pl.setdefault("CFBundleURLTypes", [])
+          if not any("de.eventapp.mobile" in t.get("CFBundleURLSchemes", []) for t in types):
+              types.append({
+                  "CFBundleURLName": "de.eventapp.mobile",
+                  "CFBundleURLSchemes": ["de.eventapp.mobile"]
+              })
+              with open(p, "wb") as f:
+                  plistlib.dump(pl, f)
+              print("iOS URL Scheme eingetragen!")
+          else:
+              print("iOS URL Scheme bereits vorhanden.")
+          PY - name: Build Unsigned iOS Archive
         run: |
           xcodebuild \
             -project ios/App/App.xcodeproj \
