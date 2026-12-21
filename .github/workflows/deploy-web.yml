@@ -26,28 +26,11 @@ jobs:
       - name: Prepare Rounded Web Logo
         run: |
           mkdir -p public
-          ICON=""
-          if [ -f "assets/icon-only.png" ]; then
-            ICON="assets/icon-only.png"
-          else
-            ICON=$(find assets/ -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | head -n 1 || true)
-          fi
-          if [ -n "$ICON" ]; then
-            python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
-            ICON_PATH="$ICON" python3 - <<'PY'
-            import os
-            from PIL import Image, ImageDraw
-
-            src = Image.open(os.environ["ICON_PATH"]).convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
-            mask = Image.new("L", (256, 256), 0)
-            ImageDraw.Draw(mask).rounded_rectangle((0, 0, 255, 255), radius=64, fill=255)
-            out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
-            out.paste(src, (0, 0), mask)
-            out.save("public/logo.png", "PNG")
-            out.resize((64, 64), Image.Resampling.LANCZOS).save("public/favicon.png", "PNG")
-            print("Abgerundetes Web-Logo & Favicon erstellt!")
-            PY
-          fi
+          ICON=$(find assets -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | head -n 1 || true)
+          if [ -f "assets/icon-only.png" ]; then ICON="assets/icon-only.png"; fi
+          echo "Gefundenes Logo: $ICON"
+          if [ -n "$ICON" ]; then python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow; fi
+          if [ -n "$ICON" ]; then ICON_PATH="$ICON" python3 -c 'import os; from PIL import Image, ImageDraw; s=Image.open(os.environ["ICON_PATH"]).convert("RGBA").resize((256,256),Image.Resampling.LANCZOS); m=Image.new("L",(256,256),0); ImageDraw.Draw(m).rounded_rectangle((0,0,255,255),radius=64,fill=255); o=Image.new("RGBA",(256,256),(0,0,0,0)); o.paste(s,(0,0),m); o.save("public/logo.png","PNG"); o.resize((64,64),Image.Resampling.LANCZOS).save("public/favicon.png","PNG"); print("Web-Logo fertig!")'; fi
 
       - name: Install & Build Web App
         env:
