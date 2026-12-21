@@ -26,7 +26,7 @@ jobs:
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
-      - name: Generate Android App Icons
+      - name: Generate Android App Icons (Full-Bleed)
         run: |
           echo "Inhalt von assets/:"
           ls -la assets/ || true
@@ -41,13 +41,13 @@ jobs:
             exit 1
           fi
           echo "Verwende Icon: $ICON"
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
           ICON_PATH="$ICON" python3 - <<'PY'
           import os
           from PIL import Image, ImageDraw
 
           src = Image.open(os.environ["ICON_PATH"]).convert("RGBA")
-          bg_color = (15, 23, 42, 255) # #0f172a
+          bg_color = (15, 23, 42, 255)
 
           def make_square(size, round_mask=False):
               canvas = Image.new("RGBA", (size, size), bg_color)
@@ -74,10 +74,9 @@ jobs:
               os.makedirs(d, exist_ok=True)
               make_square(legacy, False).save(os.path.join(d, "ic_launcher.png"))
               make_square(legacy, True).save(os.path.join(d, "ic_launcher_round.png"))
-              fg_img = Image.new("RGBA", (fg, fg), (0, 0, 0, 0))
-              inner = int(fg * 0.68)
-              resized = src.resize((inner, inner), Image.Resampling.LANCZOS)
-              fg_img.paste(resized, ((fg - inner) // 2, (fg - inner) // 2), resized)
+              fg_img = Image.new("RGBA", (fg, fg), bg_color)
+              resized = src.resize((fg, fg), Image.Resampling.LANCZOS)
+              fg_img.paste(resized, (0, 0), resized)
               fg_img.save(os.path.join(d, "ic_launcher_foreground.png"))
 
           vals = os.path.join(res_root, "values")
@@ -96,7 +95,7 @@ jobs:
           for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
               with open(os.path.join(anydpi, name), "w") as f:
                   f.write(xml)
-          print("Android-Icons erfolgreich erstellt!")
+          print("Android-Icons vollflaechig erstellt!")
           PY
 
       - name: Register Android Deep-Link (Google OAuth)
@@ -119,7 +118,9 @@ jobs:
               print("Android Deep-Link eingetragen!")
           else:
               print("Android Deep-Link bereits vorhanden.")
-          PY - name: Build Debug APK
+          PY
+
+      - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
