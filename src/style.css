@@ -120,6 +120,21 @@ nav#bottomnav{position:fixed;bottom:calc(.65rem + env(safe-area-inset-bottom));l
 .qr-box{background:#fff;padding:.85rem;border-radius:14px;display:inline-block}
 .skeleton{height:230px;border-radius:var(--r);background:linear-gradient(90deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:shimmer 1.1s infinite}
 @keyframes shrink20{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+/* V8: Ultra Event, Verified Host Priority, Membership Perks, Closed Ticket */
+.event-ultra{border:2px solid #f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.22),0 18px 42px rgba(245,158,11,.28)}
+.event-ultra .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 20%,rgba(255,255,255,.22) 50%,transparent 80%);background-size:220% 100%;animation:ultraShine 4s linear infinite;pointer-events:none}
+.event-verified{border:1.5px solid var(--acc);box-shadow:0 8px 24px rgba(79,70,229,.16)}
+.hero-ultra{border:2px solid #f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.2),0 22px 55px rgba(245,158,11,.32)}
+.tag-ultra{background:linear-gradient(135deg,#f59e0b,#ec4899);color:#fff;font-weight:900;letter-spacing:.06em;box-shadow:0 4px 12px rgba(245,158,11,.45)}
+.tag-verified{background:var(--acc);color:#fff;font-weight:800}
+.perk-list{display:grid;grid-template-columns:1fr;gap:.35rem;margin-top:.45rem;max-height:240px;overflow-y:auto;padding-right:.25rem}
+.perk-row{display:flex;align-items:center;gap:.4rem;font-size:.76rem;padding:.28rem .5rem;border-radius:8px;background:var(--surface-2)}
+.price-box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.65rem .8rem;font-size:.82rem}
+.price-box .disc{color:#10b981;font-weight:700}
+.ticket-closed-bar{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:var(--ink);border-radius:12px;padding:.75rem;text-align:center;font-weight:700;font-size:.85rem}
+body.pro-frame .avatar{box-shadow:0 0 0 3px #4f46e5,0 6px 20px rgba(79,70,229,.4)}
+body.vip-frame .avatar{box-shadow:0 0 0 3px #f59e0b,0 6px 24px rgba(245,158,11,.55)}
+@keyframes ultraShine{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
