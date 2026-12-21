@@ -47,6 +47,7 @@ const PRESETS=[{l:'Standard',url:'',st:'linear-gradient(135deg,#0f172a,#4f46e5)'
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const safeUrl=r=>{const s=String(r??'').trim();return/^https?:\/\//i.test(s)?s.replace(/["'()\r\n]/g,''):'';};
 const fmtDate=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?'-':d.toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});};
+const toLocalInput=iso=>{if(!iso)return'';const d=new Date(iso);if(Number.isNaN(d.getTime()))return'';return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const fmtEur=c=>(Number(c||0)/100).toFixed(2).replace('.',',')+' EUR';
 const fmtPrice=c=>Number(c)>0?fmtEur(c):'Kostenlos';
 const parseEuro=r=>{const c=String(r??'0').trim().replace(/\s+/g,'').replace(',','.');return c===''?0:Number(c);};
@@ -56,13 +57,14 @@ const dlFile=(n,c,m)=>{const a=document.createElement('a');a.href=URL.createObje
 const randCode=(prefix='SAVE')=>`${prefix}-${Math.random().toString(36).slice(2,6).toUpperCase()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
 
 const state={
-  view:'events',q:'',cat:'Alle',commTab:'feed',adminTab:'overview',userQ:'',socialQ:'',
+  view:'events',q:'',cat:'Alle',commTab:'feed',adminTab:'overview',
+  userQ:'',userFilter:'all',repFilter:'open',logQ:'',socialQ:'',
   user:null,profile:null,roles:[],plans:[],events:[],counts:{},ratings:{},pp:{},
-  settings:{bookings_open:true,registration_open:true,global_event_chat_enabled:true,global_dm_enabled:true,global_posts_enabled:true,global_reviews_enabled:true,chat_slow_mode_seconds:0},
+  settings:{maintenance_mode:false,bookings_open:true,registration_open:true,cancel_cutoff_hours:4,banner_text:'',payment_instructions:'',global_event_chat_enabled:true,global_dm_enabled:true,global_posts_enabled:true,global_reviews_enabled:true,chat_slow_mode_seconds:0},
   myBookings:[],myFavs:new Set(),myFollows:new Set(),notifications:[],announcements:[],staffRows:[],
   myTickets:[],myMemReqs:[],myTx:[],posts:[],allLikes:[],dms:[],
   admin:{profiles:[],reports:[],logs:[],memReqs:[],payments:[],tickets:[],words:[],wordLogs:[],topups:[],walletCodes:[]},
-  openEventId:null,detailTab:'info',openTicketId:null,openDmId:null,
+  openEventId:null,detailTab:'info',openTicketId:null,openTicketMeta:'',openDmId:null,
   attEventId:null,attRows:[],attQ:'',attStatus:'all',
   rtOn:false,loadSeq:0,saving:false,
 };
@@ -89,14 +91,12 @@ const canStudio=()=>hasPerm('create_events')||hasPerm('manage_all_events')||stat
 const isMgr=ev=>hasPerm('manage_all_events')||(state.user&&ev?.created_by===state.user.id)||state.staffRows.some(s=>s.event_id===ev?.id&&s.role==='editor');
 const isScan=ev=>isMgr(ev)||state.staffRows.some(s=>s.event_id===ev?.id);
 const pRank=s=>state.plans.find(p=>p.slug===(s||'free'))?.rank??0;
-const activePlan=()=>{
-  const p=state.profile;if(!p||!p.membership_tier||p.membership_tier==='free')return null;
-  if(p.membership_expires_at&&new Date(p.membership_expires_at).getTime()<=Date.now())return null;
-  return state.plans.find(x=>x.slug===p.membership_tier)||null;
-};
+const activePlan=()=>{const p=state.profile;if(!p||!p.membership_tier||p.membership_tier==='free')return null;if(p.membership_expires_at&&new Date(p.membership_expires_at).getTime()<=Date.now())return null;return state.plans.find(x=>x.slug===p.membership_tier)||null;};
 const hasMem=req=>!req||req==='free'||(state.profile&&(isAdminRole()||((!state.profile.membership_expires_at||new Date(state.profile.membership_expires_at).getTime()>Date.now())&&pRank(state.profile.membership_tier)>=pRank(req))));
 const bookedOf=id=>Number(state.counts[id]?.booked_seats||0);
 const eventPriority=ev=>ev.is_ultra?3:state.pp[ev.created_by]?.is_verified?2:ev.is_featured?1:0;
+const cutoffHrs=()=>Math.max(0,Number(state.settings?.cancel_cutoff_hours??4));
+const canUserCancel=ev=>{if(!ev)return false;if(isAdminRole()||isMgr(ev))return true;return(new Date(ev.starts_at).getTime()-cutoffHrs()*3600000)>Date.now();};
 
 function calcBookingQuote(ev,seats,tierName,promoCode){
   let unit=Number(ev.price_cents||0);
@@ -111,8 +111,7 @@ function calcBookingQuote(ev,seats,tierName,promoCode){
     const pc=ev.promo_codes.find(x=>String(x.code||'').toUpperCase()===String(promoCode).trim().toUpperCase());
     if(pc){promoPct=Math.min(100,Math.max(0,Number(pc.percent||0)));promoDisc=Math.round(Math.max(0,sub-memDisc)*promoPct/100);}
   }
-  const total=Math.max(0,sub-memDisc-promoDisc);
-  return {unit,sub,memPct,memDisc,promoPct,promoDisc,total,planName:pl?.name||''};
+  return {unit,sub,memPct,memDisc,promoPct,promoDisc,total:Math.max(0,sub-memDisc-promoDisc),planName:pl?.name||''};
 }
 
 const viewEl=document.getElementById('view'),modalRoot=document.getElementById('modal-root');
@@ -121,7 +120,7 @@ const showErr=(id,m)=>{const b=document.getElementById(id);if(b){b.innerHTML=`${
 
 let scanStream=null;
 function stopScanner(){if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}}
-const closeModal=()=>{stopScanner();modalRoot.innerHTML='';state.openEventId=null;state.openTicketId=null;state.openDmId=null;state.attEventId=null;};
+const closeModal=()=>{stopScanner();modalRoot.innerHTML='';state.openEventId=null;state.openTicketId=null;state.openTicketMeta='';state.openDmId=null;state.attEventId=null;};
 const openModal=h=>{modalRoot.innerHTML=`<div class="modal-backdrop" data-close="1"><div class="modal-panel">${h}</div></div>`;};
 
 function drawQR(text,sz=150){let seed=0;for(let i=0;i<text.length;i++)seed=(seed*31+text.charCodeAt(i))>>>0;const n=15,s=10,size=n*s;let r='';const c=(x,y)=>`<rect x="${x*s}" y="${y*s}" width="${3*s}" height="${3*s}" fill="#0f172a"/><rect x="${(x+.6)*s}" y="${(y+.6)*s}" width="${1.8*s}" height="${1.8*s}" fill="#fff"/><rect x="${(x+1)*s}" y="${(y+1)*s}" width="${s}" height="${s}" fill="#0f172a"/>`;for(let y=0;y<n;y++)for(let x=0;x<n;x++){if((x<4&&y<4)||(x>n-5&&y<4)||(x<4&&y>n-5))continue;seed=(seed*1664525+1013904223)>>>0;if((seed>>>24)&1)r+=`<rect x="${x*s}" y="${y*s}" width="${s}" height="${s}" fill="#0f172a"/>`;}return `<svg id="qr-svg" viewBox="0 0 ${size} ${size}" width="${sz}" height="${sz}"><rect width="${size}" height="${size}" fill="#fff"/>${r}${c(0,0)}${c(n-3,0)}${c(0,n-3)}</svg>`;}
@@ -141,20 +140,8 @@ async function openQRScanner(evId){
   try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Keine Kamera');scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=document.getElementById('scan-video');if(!v)return stopScanner();v.srcObject=scanStream;st.textContent='Kamera aktiv';const mod=await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm');const jsQR=mod.default||mod;const c=document.createElement('canvas'),ctx=c.getContext('2d');let last='',at=0;const tick=async()=>{if(!scanStream||!document.getElementById('scan-video'))return;if(v.readyState===v.HAVE_ENOUGH_DATA){c.width=v.videoWidth;c.height=v.videoHeight;ctx.drawImage(v,0,0,c.width,c.height);const img=ctx.getImageData(0,0,c.width,c.height);const hit=jsQR(img.data,img.width,img.height)?.data;if(hit&&(hit!==last||Date.now()-at>4000)){last=hit;at=Date.now();await handle(hit);}}requestAnimationFrame(tick);};requestAnimationFrame(tick);}catch{st.textContent='Live-Kamera blockiert - nutze Foto-Upload.';}
 }
 
-function renderPromoChips(){
-  const box=document.getElementById('promo-chips'),hid=document.getElementById('promo-hidden');if(!box||!hid)return;
-  const list=hid.value.split('\n').map(l=>l.trim()).filter(Boolean);
-  box.innerHTML=list.map(l=>{const[cc,pp]=l.split('|');return `<span class="tag tag-acc">${esc(cc)} (-${esc(pp)}%) <button class="link-btn" type="button" data-action="promo-rm" data-val="${esc(cc)}">${ic('x',11)}</button></span>`;}).join('')||'<span class="xs muted">Noch keine Rabattcodes.</span>';
-}
-function updatePriceBox(evId){
-  const box=document.getElementById('book-quote'),f=document.getElementById('book-form');if(!box||!f)return;
-  const ev=state.events.find(e=>e.id===evId);if(!ev)return;
-  const q=calcBookingQuote(ev,f.elements.seats?.value,f.elements.tier?.value,f.elements.promo?.value);
-  box.innerHTML=`<div class="row between"><span>Zwischensumme</span><span>${fmtPrice(q.sub)}</span></div>
-    ${q.memDisc>0?`<div class="row between disc"><span>Membership ${esc(q.planName)} (-${q.memPct}%)</span><span>-${fmtEur(q.memDisc)}</span></div>`:''}
-    ${q.promoDisc>0?`<div class="row between disc"><span>Promo-Code (-${q.promoPct}%)</span><span>-${fmtEur(q.promoDisc)}</span></div>`:''}
-    <div class="row between" style="border-top:1px solid var(--line);margin-top:.3rem;padding-top:.3rem"><strong>Gesamt</strong><strong>${fmtPrice(q.total)}</strong></div>`;
-}
+function renderPromoChips(){const box=document.getElementById('promo-chips'),hid=document.getElementById('promo-hidden');if(!box||!hid)return;const list=hid.value.split('\n').map(l=>l.trim()).filter(Boolean);box.innerHTML=list.map(l=>{const[cc,pp]=l.split('|');return `<span class="tag tag-acc">${esc(cc)} (-${esc(pp)}%) <button class="link-btn" type="button" data-action="promo-rm" data-val="${esc(cc)}">${ic('x',11)}</button></span>`;}).join('')||'<span class="xs muted">Noch keine Rabattcodes.</span>';}
+function updatePriceBox(evId){const box=document.getElementById('book-quote'),f=document.getElementById('book-form');if(!box||!f)return;const ev=state.events.find(e=>e.id===evId);if(!ev)return;const q=calcBookingQuote(ev,f.elements.seats?.value,f.elements.tier?.value,f.elements.promo?.value);box.innerHTML=`<div class="row between"><span>Zwischensumme</span><span>${fmtPrice(q.sub)}</span></div>${q.memDisc>0?`<div class="row between disc"><span>Membership ${esc(q.planName)} (-${q.memPct}%)</span><span>-${fmtEur(q.memDisc)}</span></div>`:''}${q.promoDisc>0?`<div class="row between disc"><span>Promo-Code (-${q.promoPct}%)</span><span>-${fmtEur(q.promoDisc)}</span></div>`:''}<div class="row between" style="border-top:1px solid var(--line);margin-top:.3rem;padding-top:.3rem"><strong>Gesamt</strong><strong>${fmtPrice(q.total)}</strong></div>`;}
 function exportICS(ev){const p=d=>new Date(d).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z',end=ev.ends_at?new Date(ev.ends_at):new Date(new Date(ev.starts_at).getTime()+7200000);dlFile('event.ics',['BEGIN:VCALENDAR','VERSION:2.0','BEGIN:VEVENT',`DTSTART:${p(ev.starts_at)}`,`DTEND:${p(end)}`,`SUMMARY:${ev.title}`,`LOCATION:${ev.location}`,`DESCRIPTION:${(ev.description||'').replace(/\r?\n/g,' ')}`,'END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar');toast('.ics erstellt','ok');}
 async function shareEvent(ev){const url=`${location.origin}${location.pathname}?event=${ev.id}`;if(navigator.share){try{await navigator.share({title:ev.title,url});return;}catch(e){if(e?.name==='AbortError')return;}}try{await navigator.clipboard.writeText(url);toast('Link kopiert','ok');}catch{prompt('Link:',url);}}
 async function exportCSV(evId){const{data,error}=await supabase.rpc('get_event_attendees_v2',{p_event_id:evId});if(error)return toast(fmtErr(error),'err');dlFile(`teilnehmer-${evId}.csv`,['Code;Name;Tier;Plaetze;Summe;Status;Pay;CheckIn',...(data||[]).map(b=>`${b.ticket_code};"${(b.display_name||'').replace(/"/g,'""')}";${b.tier_name};${b.seats};${(b.total_cents/100).toFixed(2)};${b.status};${b.payment_status||''};${b.checked_in_at||''}`)].join('\n'),'text/csv');toast('CSV exportiert','ok');}
@@ -195,14 +182,15 @@ function updateChrome(){
     const u=state.notifications.filter(n=>!n.is_read).length;dot.textContent=u;dot.classList.toggle('hidden',!u);
   }else{rp.classList.add('hidden');if(wp)wp.remove();ab.textContent='Login';dot.classList.add('hidden');}
   const adFree=pl?.perks?.ad_free&&localStorage.getItem('ea_hide_banners')==='1';
-  document.getElementById('banner-root').innerHTML=adFree?'':state.announcements.filter(a=>a.is_active).slice(0,1).map(a=>`<div class="sys-banner ${esc(a.level)}">${esc(a.title)}: ${esc(a.body)}</div>`).join('');
+  const sysB=state.settings?.maintenance_mode?`<div class="sys-banner critical">Wartungsmodus aktiv</div>`:state.settings?.banner_text?`<div class="sys-banner">${esc(state.settings.banner_text)}</div>`:'';
+  document.getElementById('banner-root').innerHTML=adFree?'':sysB+state.announcements.filter(a=>a.is_active).slice(0,1).map(a=>`<div class="sys-banner ${esc(a.level)}">${esc(a.title)}: ${esc(a.body)}</div>`).join('');
 }
 
 let rtCh=null,rtTm=null;
 const sched=()=>{clearTimeout(rtTm);rtTm=setTimeout(()=>loadData(true),180);};
 function initRT(){
   if(rtCh)return;
-  rtCh=supabase.channel('ea-v9-live')
+  rtCh=supabase.channel('ea-v10-live')
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'live_board_entries'},p=>showLiveBoard(p.new))
     .on('postgres_changes',{event:'*',schema:'public',table:'support_messages'},()=>{const ap=state.myTickets.find(t=>t.category==='appeal'&&t.status!=='closed');if(isBannedNow()&&ap)loadBanChat(ap.id);if(state.openTicketId)refreshTicketChat(state.openTicketId);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'dm_messages'},()=>{if(state.openDmId)refreshDmChat(state.openDmId);})
@@ -230,7 +218,13 @@ function initRT(){
     .on('postgres_changes',{event:'*',schema:'public',table:'reports'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'announcements'},sched)
     .on('postgres_changes',{event:'*',schema:'public',table:'app_settings'},sched)
-    .on('postgres_changes',{event:'*',schema:'public',table:'support_tickets'},()=>{if(state.openTicketId)openTicketModal(state.openTicketId);sched();})
+    .on('postgres_changes',{event:'*',schema:'public',table:'support_tickets'},p=>{
+      if(state.openTicketId&&p.new?.id===state.openTicketId){
+        const meta=`${p.new.status}|${p.new.priority}`;
+        if(meta!==state.openTicketMeta){loadData(true).then(()=>openTicketModal(state.openTicketId));return;}
+      }
+      sched();
+    })
     .on('postgres_changes',{event:'*',schema:'public',table:'notifications'},sched)
     .subscribe(st=>{state.rtOn=st==='SUBSCRIBED';updateChrome();});
 }
@@ -260,7 +254,7 @@ async function loadData(silent=false){
     state.ratings=Object.fromEntries((ratR.data||[]).map(r=>[r.event_id,r]));
     state.pp=Object.fromEntries((ppR.data||[]).map(p=>[p.id,p]));
     state.roles=rlR.data||[];state.plans=mpR.data||[];state.announcements=anR.data||[];
-    if(stR.data)state.settings=stR.data;
+    if(stR.data)state.settings={...state.settings,...stR.data};
     state.posts=poR.data||[];state.allLikes=lkR.data||[];
     (lbR.data||[]).forEach(showLiveBoard);
 
@@ -286,14 +280,14 @@ async function loadData(silent=false){
 
       if(hasAdmin()){
         const[ap,rp,al,amr,apy,atk,abw,awl,atu,awc]=await Promise.all([
-          hasPerm('manage_roles')||hasPerm('ban_users')||hasPerm('mute_users')||hasPerm('manage_memberships')?supabase.from('profiles').select('*').order('created_at',{ascending:false}):{data:[]},
+          hasPerm('manage_roles')||hasPerm('ban_users')||hasPerm('mute_users')||hasPerm('manage_memberships')||hasPerm('confirm_payments')?supabase.from('profiles').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('moderate_comments')?supabase.from('reports').select('*').order('created_at',{ascending:false}):{data:[]},
-          hasPerm('view_audit_logs')?supabase.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(80):{data:[]},
+          hasPerm('view_audit_logs')?supabase.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(100):{data:[]},
           hasPerm('manage_memberships')?supabase.from('membership_requests').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('confirm_payments')||hasPerm('manage_all_events')?supabase.rpc('get_all_pending_payments'):{data:[]},
           hasPerm('manage_support')?supabase.from('support_tickets').select('*').order('updated_at',{ascending:false}):{data:[]},
           hasPerm('manage_blacklists')||hasPerm('moderate_comments')?supabase.from('blocked_words').select('*').order('created_at',{ascending:false}):{data:[]},
-          hasPerm('manage_blacklists')||hasPerm('ban_users')?supabase.from('blocked_word_logs').select('*').order('created_at',{ascending:false}).limit(50):{data:[]},
+          hasPerm('manage_blacklists')||hasPerm('ban_users')?supabase.from('blocked_word_logs').select('*').order('created_at',{ascending:false}).limit(60):{data:[]},
           hasPerm('confirm_payments')||hasPerm('manage_roles')?supabase.from('wallet_topup_requests').select('*').order('created_at',{ascending:false}):{data:[]},
           hasPerm('confirm_payments')||hasPerm('manage_roles')?supabase.from('wallet_codes').select('*').order('created_at',{ascending:false}):{data:[]},
         ]);
@@ -338,20 +332,26 @@ function renderCommunity(na){
     ${state.commTab==='users'?`<div class="stack"><input class="input" id="social-q" placeholder="User oder @handle suchen..." value="${esc(state.socialQ)}"><div class="grid-cards">${users.map(u=>{const f=state.myFollows.has(u.id);return `<div class="card pad row between wrap-row"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${u.id}"><div class="avatar avatar-sm">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div>${state.user&&u.id!==state.user.id?`<div class="row"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${u.id}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-ghost btn-sm" type="button" data-action="req-dm" data-id="${u.id}">${ic('msg',13)}</button></div>`:''}</div>`;}).join('')}</div></div>`
     :state.commTab==='dms'?`<div class="stack">${state.user?state.dms.map(d=>{const o=state.pp[d.sender_id===state.user.id?d.recipient_id:d.sender_id],i=d.recipient_id===state.user.id&&d.status==='pending';return `<div class="card pad row between wrap-row"><div><strong>${esc(o?.display_name||'User')}</strong> <span class="status-pill s-${d.status}">${esc(d.status)}</span><div class="xs muted">${esc(d.intro_message||'Direktnachricht')}</div></div><div class="row">${i?`<button class="btn btn-ok btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="accepted">Annehmen</button><button class="btn btn-danger btn-sm" type="button" data-action="ans-dm" data-id="${d.id}" data-st="rejected">Ablehnen</button>`:d.status==='accepted'?`<button class="btn btn-primary btn-sm" type="button" data-action="open-dm" data-id="${d.id}">${ic('msg',13)} Chat</button>`:''}</div></div>`;}).join('')||'<div class="card pad muted">Keine DMs.</div>':'<div class="card pad muted">Bitte einloggen.</div>'}</div>`
     :`<div class="stack">${state.user?`<form id="post-form" class="card pad stack" novalidate><textarea class="input" name="body" rows="2" placeholder="Textbeitrag posten..."></textarea><div class="row between"><select name="visibility" style="width:160px"><option value="public">Öffentlich</option><option value="followers_only">Nur Follower</option></select><button class="btn btn-acc btn-sm" type="submit">${ic('send',13)} Posten</button></div></form>`:''}
-    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}"><div class="avatar avatar-sm">${esc((a?.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
+    ${feed.map(p=>{const a=state.pp[p.author_id],likes=state.allLikes.filter(l=>l.post_id===p.id),lk=state.user&&likes.some(l=>l.user_id===state.user.id);return `<div class="post-card"><div class="row between"><div class="row" style="cursor:pointer" data-action="view-user" data-id="${p.author_id}"><div class="avatar avatar-sm">${esc((a?.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(a?.display_name||'User')}</strong> ${a?.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''}<div class="xs muted">${fmtDate(p.created_at)}</div></div></div><div class="row"><button class="link-btn" type="button" data-action="report" data-type="user" data-id="${p.id}">${ic('flag',12)}</button>${state.user&&(p.author_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-post" data-id="${p.id}">${ic('trash',13)}</button>`:''}</div></div><div style="white-space:pre-line">${esc(p.body)}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="like-post" data-id="${p.id}" style="${lk?'color:#e11d48':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length}</button></div></div>`;}).join('')||'<div class="card pad muted">Noch keine Beiträge.</div>'}</div>`}
   </div>`;
 }
 
 function renderBookings(na){
   if(!state.user){viewEl.innerHTML=`<div class="card pad stack" style="text-align:center;padding:2rem"><h2>Tickets</h2><button class="btn btn-primary" style="align-self:center" type="button" data-action="open-login">Einloggen</button></div>`;return;}
   const act=state.myBookings.filter(b=>b.status!=='cancelled');
-  viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack"><h2 style="margin:0">Meine Tickets</h2>
-    ${act.map(b=>{const ev=state.events.find(e=>e.id===b.event_id);if(!ev)return'';return `<div class="card pad row between wrap-row"><div><strong>${esc(ev.title)}</strong> <span class="status-pill s-${b.status}">${esc(b.status)}</span><div class="xs muted">${fmtDate(ev.starts_at)} · ${b.seats}x ${esc(b.tier_name||'Standard')} · ${fmtPrice(b.total_cents)}${b.discount_cents>0?` (gespart: ${fmtEur(b.discount_cents)})`:''} · <code>${esc(b.ticket_code)}</code></div></div><div class="row wrap-row">
-      ${b.status==='awaiting_payment'?`<button class="btn btn-acc btn-sm" type="button" data-action="pay-wallet" data-id="${b.id}">${ic('wallet',13)} Mit Guthaben zahlen</button>`:''}
-      ${b.status==='confirmed'?`<button class="btn btn-primary btn-sm" type="button" data-action="qr" data-id="${b.id}">${ic('qr',13)} QR</button>`:''}
-      <button class="btn btn-ghost btn-sm" type="button" data-action="ics" data-id="${ev.id}">.ics</button>
-      <button class="btn btn-danger btn-sm" type="button" data-action="cancel-bk" data-id="${b.id}">Storno</button>
-    </div></div>`;}).join('')||'<div class="card pad muted">Keine aktiven Buchungen.</div>'}
+  const hrs=cutoffHrs();
+  viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
+    <div class="row between wrap-row"><h2 style="margin:0">Meine Tickets</h2><span class="xs muted">Storno bis ${hrs} Std. vor Start (danach nur Host/Admin)</span></div>
+    ${act.map(b=>{
+      const ev=state.events.find(e=>e.id===b.event_id);if(!ev)return'';
+      const allowCancel=canUserCancel(ev);
+      return `<div class="card pad row between wrap-row"><div><strong>${esc(ev.title)}</strong> <span class="status-pill s-${b.status}">${esc(b.status)}</span><div class="xs muted">${fmtDate(ev.starts_at)} · ${b.seats}x ${esc(b.tier_name||'Standard')} · ${fmtPrice(b.total_cents)}${b.discount_cents>0?` (gespart: ${fmtEur(b.discount_cents)})`:''} · <code>${esc(b.ticket_code)}</code></div></div><div class="row wrap-row">
+        ${b.status==='awaiting_payment'?`<button class="btn btn-acc btn-sm" type="button" data-action="pay-wallet" data-id="${b.id}">${ic('wallet',13)} Mit Guthaben zahlen</button>`:''}
+        ${b.status==='confirmed'?`<button class="btn btn-primary btn-sm" type="button" data-action="qr" data-id="${b.id}">${ic('qr',13)} QR</button>`:''}
+        <button class="btn btn-ghost btn-sm" type="button" data-action="ics" data-id="${ev.id}">.ics</button>
+        ${allowCancel?`<button class="btn btn-danger btn-sm" type="button" data-action="cancel-bk" data-id="${b.id}">Storno</button>`:`<span class="status-pill s-draft">${ic('lock',10)} &lt;${hrs}h gesperrt</span>`}
+      </div></div>`;
+    }).join('')||'<div class="card pad muted">Keine aktiven Buchungen.</div>'}
   </div>`;
 }
 
@@ -360,7 +360,7 @@ function renderSupport(na){
   const pl=activePlan();
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="row between wrap-row"><h2 style="margin:0">Support ${pl?.priority_support?`<span class="tag tag-ultra">${ic('zap',11)} PRIORITY</span>`:''}</h2><button class="btn btn-primary btn-sm" type="button" data-action="new-ticket">${ic('plus',13)} Neues Ticket</button></div>
-    ${pl?.priority_support?`<div class="alert">${ic('crown',14)}<span>Dein <strong>${esc(pl.name)}</strong>-Membership ist aktiv – deine Tickets erhalten automatisch <strong>${pl.rank>=20?'URGENT':'HIGH'}</strong>-Priorität!</span></div>`:''}
+    ${pl?.priority_support?`<div class="alert">${ic('crown',14)}<span>Dein <strong>${esc(pl.name)}</strong>-Membership ist aktiv – Tickets erhalten automatisch <strong>${pl.rank>=20?'URGENT':'HIGH'}</strong>-Priorität!</span></div>`:''}
     ${state.myTickets.map(t=>`<div class="card pad row between wrap-row"><div><strong>${esc(t.subject)}</strong> <span class="status-pill s-${t.status}">${esc(t.status)}</span> <span class="tag tag-soft">${esc(t.priority)}</span></div><button class="btn btn-ghost btn-sm" type="button" data-action="open-ticket" data-id="${t.id}">Öffnen</button></div>`).join('')||'<div class="card pad muted">Keine Tickets.</div>'}
   </div>`;
 }
@@ -383,34 +383,155 @@ function renderManage(na){
 
 function renderAdmin(na){
   if(!hasAdmin()){state.view='events';return renderEvents();}
-  const a=state.admin,pendTu=a.topups.filter(t=>t.status==='pending'),pendMem=a.memReqs.filter(m=>m.status==='pending'),pendEvs=state.events.filter(e=>e.status==='pending_review');
-  const users=a.profiles.filter(p=>!state.userQ||`${p.display_name} ${p.role} ${p.handle||''}`.toLowerCase().includes(state.userQ.toLowerCase()));
+  const a=state.admin;
+  const pendTu=a.topups.filter(t=>t.status==='pending');
+  const pendMem=a.memReqs.filter(m=>m.status==='pending');
+  const pendEvs=state.events.filter(e=>e.status==='pending_review');
+  const openReps=a.reports.filter(r=>r.status==='open');
+  const totalWallet=a.profiles.reduce((s,p)=>s+Number(p.balance_cents||0),0);
+
+  let users=a.profiles.filter(p=>!state.userQ||`${p.display_name} ${p.role} ${p.handle||''}`.toLowerCase().includes(state.userQ.toLowerCase()));
+  if(state.userFilter==='banned')users=users.filter(p=>isBannedNow(p));
+  else if(state.userFilter==='verified')users=users.filter(p=>p.is_verified);
+  else if(state.userFilter==='staff')users=users.filter(p=>['owner','admin','co_admin','moderator'].includes(p.role));
+  else if(state.userFilter==='member')users=users.filter(p=>p.membership_tier&&p.membership_tier!=='free');
+  else if(state.userFilter==='strikes')users=users.filter(p=>(p.word_strikes||0)>0);
+
+  const reps=state.repFilter==='all'?a.reports:a.reports.filter(r=>r.status===state.repFilter);
+  const logs=a.logs.filter(l=>!state.logQ||`${l.action} ${l.target_type} ${l.target_id||''}`.toLowerCase().includes(state.logQ.toLowerCase()));
   const prioOrder={urgent:3,high:2,normal:1,low:0};
   const tickets=[...a.tickets].sort((x,y)=>(x.status==='closed'?1:0)-(y.status==='closed'?1:0)||(prioOrder[y.priority]||0)-(prioOrder[x.priority]||0));
 
   viewEl.innerHTML=`<div class="${na?'':'view-enter'} stack">
     <div class="row between wrap-row"><h2 style="margin:0">Admin Command Center</h2>${hasPerm('manage_roles')?`<button class="btn btn-acc btn-sm" type="button" data-action="create-user">${ic('userPlus',13)} User anlegen</button>`:''}</div>
-    <div class="tabs">${[['overview','Übersicht'],['approvals',`Freigaben (${pendEvs.length})`],['users','User & Rechte'],['wallet',`Guthaben (${pendTu.length})`],['members',`Memberships (${pendMem.length})`],['payments',`Zahlungen (${a.payments.length})`],['support',`Support (${a.tickets.filter(t=>t.status!=='closed').length})`],['mod','Chat & Filter'],['announce','Ankündigungen'],['roles','Rollen']].map(([k,l])=>`<button class="${state.adminTab===k?'active':''}" type="button" data-action="atab" data-val="${k}">${l}</button>`).join('')}</div>
-    ${state.adminTab==='overview'?`<div class="grid-kpi"><div class="card pad"><div class="xs muted">Benutzer</div><div class="kpi-val">${a.profiles.length}</div></div><div class="card pad"><div class="xs muted">Ultra Events</div><div class="kpi-val">${state.events.filter(e=>e.is_ultra).length}</div></div><div class="card pad"><div class="xs muted">Warten auf Freigabe</div><div class="kpi-val">${pendEvs.length}</div></div><div class="card pad"><div class="xs muted">Word-Strikes</div><div class="kpi-val">${a.wordLogs.length}</div></div></div>`
+    <div class="tabs">${[
+      ['overview','Übersicht'],
+      ['reports',`Meldungen (${openReps.length})`],
+      ['approvals',`Freigaben (${pendEvs.length})`],
+      ['events','Alle Events'],
+      ['users','User & Rechte'],
+      ['wallet',`Guthaben (${pendTu.length})`],
+      ['members',`Memberships (${pendMem.length})`],
+      ['payments',`Zahlungen (${a.payments.length})`],
+      ['support',`Support (${a.tickets.filter(t=>t.status!=='closed').length})`],
+      ['mod','Chat & Filter'],
+      ['announce','Ankündigungen'],
+      ['roles','Rollen'],
+      ['system','System'],
+      ['logs','Audit-Log'],
+    ].map(([k,l])=>`<button class="${state.adminTab===k?'active':''}" type="button" data-action="atab" data-val="${k}">${l}</button>`).join('')}</div>
+
+    ${state.adminTab==='overview'?`<div class="grid-kpi">
+      <div class="card pad"><div class="xs muted">Benutzer</div><div class="kpi-val">${a.profiles.length}</div></div>
+      <div class="card pad"><div class="xs muted">Verifiziert / Gesperrt</div><div class="kpi-val">${a.profiles.filter(p=>p.is_verified).length} / ${a.profiles.filter(p=>isBannedNow(p)).length}</div></div>
+      <div class="card pad"><div class="xs muted">Events / Ultra</div><div class="kpi-val">${state.events.length} / ${state.events.filter(e=>e.is_ultra).length}</div></div>
+      <div class="card pad"><div class="xs muted">Offene Meldungen</div><div class="kpi-val">${openReps.length}</div></div>
+      <div class="card pad"><div class="xs muted">Event-Freigaben</div><div class="kpi-val">${pendEvs.length}</div></div>
+      <div class="card pad"><div class="xs muted">Offener Support</div><div class="kpi-val">${a.tickets.filter(t=>t.status!=='closed').length}</div></div>
+      <div class="card pad"><div class="xs muted">Guthaben gesamt</div><div class="kpi-val">${fmtEur(totalWallet)}</div></div>
+      <div class="card pad"><div class="xs muted">Word-Strikes</div><div class="kpi-val">${a.wordLogs.length}</div></div>
+    </div>`
+
+    :state.adminTab==='reports'?`<div class="card pad stack">
+      <div class="row between wrap-row"><h3 style="margin:0">Meldungen (${reps.length})</h3>
+        <div class="chip-row">${[['open','Offen'],['resolved','Erledigt'],['dismissed','Verworfen'],['all','Alle']].map(([k,l])=>`<button class="chip ${state.repFilter===k?'active':''}" type="button" data-action="repf" data-val="${k}">${l}</button>`).join('')}</div>
+      </div>
+      ${reps.map(r=>`<div class="card pad row between wrap-row" style="background:var(--surface-2)">
+        <div style="flex:1;min-width:200px">
+          <div class="row wrap-row"><span class="status-pill s-${r.status}">${esc(r.status)}</span> <span class="tag tag-soft">${esc(r.target_type)}</span> <span class="xs muted">von ${esc(state.pp[r.reporter_id]?.display_name||'User')} · ${fmtDate(r.created_at)}</span></div>
+          <div class="small" style="margin-top:.25rem"><strong>Grund:</strong> ${esc(r.reason)}</div>
+          <div class="xs muted">Ziel-ID: <code>${esc(r.target_id)}</code></div>
+        </div>
+        <div class="row wrap-row">
+          ${r.target_type==='event'?`<button class="btn btn-ghost btn-sm" type="button" data-action="detail" data-id="${esc(r.target_id)}">Event</button>`:''}
+          ${['comment','event'].includes(r.target_type)&&r.status==='open'?`<button class="btn btn-danger btn-sm" type="button" data-action="del-rep-target" data-id="${r.id}" data-type="${esc(r.target_type)}" data-tid="${esc(r.target_id)}">Ziel löschen</button>`:''}
+          ${r.status==='open'?`<button class="btn btn-ok btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="resolved">Erledigt</button><button class="btn btn-ghost btn-sm" type="button" data-action="res-rep" data-id="${r.id}" data-st="dismissed">Verwerfen</button>`:''}
+        </div>
+      </div>`).join('')||'<div class="small muted">Keine Meldungen in dieser Ansicht.</div>'}
+    </div>`
+
     :state.adminTab==='approvals'?`<div class="card pad stack"><h3 style="margin:0">Event-Freigaben (${pendEvs.length})</h3>${pendEvs.map(ev=>`<div class="card pad row between wrap-row" style="background:var(--surface-2)"><div><strong>${esc(ev.title)}</strong><div class="xs muted">${esc(state.pp[ev.created_by]?.display_name||ev.created_by)} · ${fmtDate(ev.starts_at)} · ${fmtPrice(ev.price_cents)}</div></div><div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-ev" data-id="${ev.id}" data-ok="1">Freigeben</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-ev" data-id="${ev.id}" data-ok="0">Ablehnen</button></div></div>`).join('')||'<div class="small muted">Keine offenen Freigaben.</div>'}</div>`
-    :state.adminTab==='users'?`<div class="card pad stack"><input class="input" id="user-q" placeholder="User oder @handle suchen..." value="${esc(state.userQ)}"><div class="table-wrap"><table><thead><tr><th>Name / Handle</th><th>Rolle</th><th>Guthaben</th><th>Strikes</th><th>Plan</th><th></th></tr></thead><tbody>${users.map(p=>`<tr><td><strong>${esc(p.display_name)}</strong> ${p.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''} ${isBannedNow(p)?'<span class="status-pill s-cancelled">Ban</span>':''}<div class="xs muted">@${esc(p.handle||'-')}</div></td><td><span class="tag tag-soft">${esc(p.role)}</span></td><td>${fmtEur(p.balance_cents)}</td><td>${p.word_strikes||0}/3</td><td>${esc(p.membership_tier||'free')}</td><td><div class="row"><button class="btn btn-primary btn-sm" type="button" data-action="edit-user" data-id="${p.id}">${ic('sliders',12)}</button>${hasPerm('manage_roles')&&p.id!==state.user.id?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">${ic('trash',12)}</button>`:''}</div></td></tr>`).join('')}</tbody></table></div></div>`
+
+    :state.adminTab==='events'?`<div class="card pad stack">
+      <div class="row between wrap-row"><h3 style="margin:0">Alle Events (${state.events.length})</h3><button class="btn btn-acc btn-sm" type="button" data-action="new-event">${ic('plus',13)} Neues Event</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Event</th><th>Host</th><th>Status</th><th>Plätze</th><th>Aktionen</th></tr></thead><tbody>
+        ${[...state.events].sort((x,y)=>eventPriority(y)-eventPriority(x)).map(ev=>`<tr>
+          <td><strong>${esc(ev.title)}</strong> ${ev.is_ultra?'<span class="tag tag-ultra">ULTRA</span>':''} ${ev.is_featured?'<span class="tag tag-soft">HL</span>':''}<div class="xs muted">${fmtDate(ev.starts_at)}</div></td>
+          <td class="xs">${esc(state.pp[ev.created_by]?.display_name||'-')}</td>
+          <td><span class="status-pill s-${ev.status}">${esc(ev.status)}</span></td>
+          <td class="xs">${bookedOf(ev.id)}/${ev.capacity}</td>
+          <td><div class="row wrap-row">
+            ${isAdminRole()?`<button class="btn ${ev.is_ultra?'btn-acc':'btn-ghost'} btn-sm" type="button" data-action="tog-ultra" data-id="${ev.id}" data-on="${!!ev.is_ultra}">Ultra</button>`:''}
+            <button class="btn ${ev.is_featured?'btn-primary':'btn-ghost'} btn-sm" type="button" data-action="tog-feat" data-id="${ev.id}" data-on="${!!ev.is_featured}">HL</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="edit-event" data-id="${ev.id}">${ic('edit',12)}</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="attendees" data-id="${ev.id}">${ic('users',12)}</button>
+            <button class="btn btn-danger btn-sm" type="button" data-action="del-event" data-id="${ev.id}">${ic('trash',12)}</button>
+          </div></td>
+        </tr>`).join('')}
+      </tbody></table></div>
+    </div>`
+
+    :state.adminTab==='users'?`<div class="card pad stack">
+      <input class="input" id="user-q" placeholder="User oder @handle suchen..." value="${esc(state.userQ)}">
+      <div class="chip-row">${[['all','Alle'],['banned','Gesperrt'],['verified','Verifiziert'],['staff','Team'],['member','Membership'],['strikes','Strikes']].map(([k,l])=>`<button class="chip ${state.userFilter===k?'active':''}" type="button" data-action="uf" data-val="${k}">${l}</button>`).join('')}</div>
+      <div class="table-wrap"><table><thead><tr><th>Name / Handle</th><th>Rolle</th><th>Guthaben</th><th>Strikes</th><th>Plan</th><th></th></tr></thead><tbody>${users.map(p=>`<tr><td><strong>${esc(p.display_name)}</strong> ${p.is_verified?`<span style="color:var(--acc)">${ic('badge',12)}</span>`:''} ${isBannedNow(p)?'<span class="status-pill s-cancelled">Ban</span>':''}<div class="xs muted">@${esc(p.handle||'-')}</div></td><td><span class="tag tag-soft">${esc(p.role)}</span></td><td>${fmtEur(p.balance_cents)}</td><td>${p.word_strikes||0}/3</td><td>${esc(p.membership_tier||'free')}</td><td><div class="row"><button class="btn btn-primary btn-sm" type="button" data-action="edit-user" data-id="${p.id}">${ic('sliders',12)}</button>${hasPerm('manage_roles')&&p.id!==state.user.id?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">${ic('trash',12)}</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>
+    </div>`
+
     :state.adminTab==='wallet'?`<div class="stack">
+      <div class="card pad"><div class="xs muted">Guthaben gesamt im Umlauf</div><div class="kpi-val">${fmtEur(totalWallet)}</div></div>
       <form id="wc-form" class="card pad stack" novalidate><h3 style="margin:0">Guthaben-Code erstellen</h3><div class="grid-2"><div class="row"><input class="input" name="code" id="wc-code-inp" placeholder="Code (leer = zufällig)" style="text-transform:uppercase"><button class="btn btn-ghost btn-sm" type="button" data-action="wc-rand">Zufall</button></div><input class="input" name="amount" placeholder="Betrag EUR"></div><div class="grid-2"><input class="input" name="max_uses" type="number" min="1" value="1"><input class="input" name="note" placeholder="Notiz"></div><button class="btn btn-acc btn-sm" type="submit">Erstellen</button></form>
       <div class="card pad stack"><h3 style="margin:0">Guthaben-Codes (${(a.walletCodes||[]).length})</h3>${(a.walletCodes||[]).map(c=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><code><strong>${esc(c.code)}</strong></code> · ${fmtEur(c.amount_cents)} · ${c.uses_count}/${c.max_uses}</div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="copy-wc" data-code="${esc(c.code)}">${ic('copy',12)}</button><button class="btn btn-ghost btn-sm" type="button" data-action="tog-wc" data-id="${c.id}" data-on="${c.is_active}">${c.is_active?'Aus':'An'}</button><button class="btn btn-danger btn-sm" type="button" data-action="del-wc" data-id="${c.id}">${ic('trash',12)}</button></div></div>`).join('')||'<div class="small muted">Keine Codes.</div>'}</div>
       <div class="card pad stack"><h3 style="margin:0">Auflade-Anfragen</h3>${a.topups.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(state.pp[t.user_id]?.display_name||t.user_id)}</strong> · ${fmtEur(t.amount_cents)} <span class="status-pill s-${t.status}">${esc(t.status)}</span></div>${t.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="1">OK</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-topup" data-id="${t.id}" data-ok="0">Nein</button></div>`:''}</div>`).join('')||'<div class="small muted">Leer</div>'}</div>
     </div>`
-    :state.adminTab==='members'?`<div class="stack"><div class="card pad stack"><h3 style="margin:0">Offene Anträge</h3>${a.memReqs.map(m=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(state.pp[m.user_id]?.display_name||m.user_id)}</strong> → <span class="tag tag-soft">${esc(state.plans.find(x=>x.id===m.plan_id)?.name||'?')}</span> <span class="status-pill s-${m.status}">${esc(m.status)}</span></div>${m.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="30">30T</button><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="365">1J</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="0" data-days="0">Nein</button></div>`:''}</div>`).join('')||'<div class="small muted">Leer</div>'}</div><div class="card pad stack"><h3 style="margin:0">Aktive Mitglieder</h3>${a.profiles.filter(p=>p.membership_tier&&p.membership_tier!=='free').map(p=>`<div class="row between"><span><strong>${esc(p.display_name)}</strong> · <span class="tag tag-acc">${esc(p.membership_tier)}</span></span><button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Entfernen</button></div>`).join('')||'<div class="small muted">Keine</div>'}</div></div>`
+
+    :state.adminTab==='members'?`<div class="stack">
+      <div class="card pad stack"><h3 style="margin:0">Membership-Pläne verwalten</h3>${state.plans.map(pl=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(pl.name)}</strong> · ${fmtPrice(pl.price_cents)} · -${pl.discount_percent||0}% Rabatt · ${(pl.perk_list||[]).length} Vorteile</div><button class="btn btn-ghost btn-sm" type="button" data-action="edit-plan" data-id="${pl.id}">${ic('edit',12)} Bearbeiten</button></div>`).join('')}</div>
+      <div class="card pad stack"><h3 style="margin:0">Offene Anträge</h3>${a.memReqs.map(m=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(state.pp[m.user_id]?.display_name||m.user_id)}</strong> → <span class="tag tag-soft">${esc(state.plans.find(x=>x.id===m.plan_id)?.name||'?')}</span> <span class="status-pill s-${m.status}">${esc(m.status)}</span></div>${m.status==='pending'?`<div class="row"><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="30">30T</button><button class="btn btn-ok btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="1" data-days="365">1J</button><button class="btn btn-danger btn-sm" type="button" data-action="rev-mem" data-id="${m.id}" data-ok="0" data-days="0">Nein</button></div>`:''}</div>`).join('')||'<div class="small muted">Leer</div>'}</div>
+      <div class="card pad stack"><h3 style="margin:0">Aktive Mitglieder</h3>${a.profiles.filter(p=>p.membership_tier&&p.membership_tier!=='free').map(p=>`<div class="row between"><span><strong>${esc(p.display_name)}</strong> · <span class="tag tag-acc">${esc(p.membership_tier)}</span></span><button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Entfernen</button></div>`).join('')||'<div class="small muted">Keine</div>'}</div>
+    </div>`
+
     :state.adminTab==='payments'?`<div class="card pad stack">${a.payments.map(p=>`<div class="row between wrap-row"><span>${esc(p.event_title)} · ${esc(p.display_name)} · <strong>${fmtEur(p.total_cents)}</strong></span><button class="btn btn-ok btn-sm" type="button" data-action="mark-paid" data-id="${p.id}">Bezahlt</button></div>`).join('')||'<div class="small muted">Keine offenen Zahlungen.</div>'}</div>`
+
     :state.adminTab==='support'?`<div class="card pad stack"><div class="xs muted">Sortiert nach Priorität (Urgent/VIP zuerst!)</div>${tickets.map(t=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.45rem 0"><div><strong>${esc(t.subject)}</strong> ${t.priority==='urgent'||t.priority==='high'?`<span class="tag tag-ultra">${esc(t.priority.toUpperCase())}</span>`:`<span class="tag tag-soft">${esc(t.priority)}</span>`} <span class="status-pill s-${t.status}">${esc(t.status)}</span></div><button class="btn btn-primary btn-sm" type="button" data-action="open-ticket" data-id="${t.id}">Öffnen</button></div>`).join('')||'<div class="small muted">Leer</div>'}</div>`
+
     :state.adminTab==='mod'?`<div class="stack">
       <form id="chat-ctrl-form" class="card pad stack" novalidate><h3 style="margin:0">Globale Chat-Steuerung</h3><div class="grid-2"><label class="toggle"><input type="checkbox" name="global_event_chat_enabled" ${state.settings.global_event_chat_enabled!==false?'checked':''}> Event-Chat</label><label class="toggle"><input type="checkbox" name="global_dm_enabled" ${state.settings.global_dm_enabled!==false?'checked':''}> DMs</label><label class="toggle"><input type="checkbox" name="global_posts_enabled" ${state.settings.global_posts_enabled!==false?'checked':''}> Beiträge</label><label class="toggle"><input type="checkbox" name="global_reviews_enabled" ${state.settings.global_reviews_enabled!==false?'checked':''}> Reviews</label></div><select name="chat_slow_mode_seconds">${[0,10,30,60,300].map(s=>`<option value="${s}" ${Number(state.settings.chat_slow_mode_seconds||0)===s?'selected':''}>Slow-Mode: ${s===0?'Aus':s>=60?(s/60)+' Min.':s+' Sek.'}</option>`).join('')}</select><button class="btn btn-acc btn-sm" type="submit">Speichern</button></form>
       <div class="card pad stack"><h3 style="margin:0">Wortfilter (Auto-Ban &gt;3x)</h3><form id="bw-form" class="row" novalidate><input class="input" name="word" placeholder="Wort sperren..."><button class="btn btn-primary btn-sm" type="submit">+</button></form><div class="row wrap-row">${a.words.map(w=>`<span class="tag tag-soft">${esc(w.word)} <button class="link-btn" type="button" data-action="del-bw" data-id="${w.id}">${ic('x',11)}</button></span>`).join('')}</div></div>
       <div class="card pad stack"><h3 style="margin:0">Verstöße</h3>${a.wordLogs.map(l=>`<div class="xs"><strong>${esc(state.pp[l.user_id]?.display_name||l.user_id)}</strong> · <code>${esc(l.word)}</code> · ${l.strikes_after}/3 ${l.auto_banned?'<span class="status-pill s-cancelled">AUTO-BAN</span>':''}</div>`).join('')||'<div class="small muted">Keine.</div>'}</div>
     </div>`
+
     :state.adminTab==='announce'?`<div class="stack">
       <form id="ann-form" class="card pad stack" novalidate><h3 style="margin:0">Neue Ankündigung</h3><input class="input" name="title" placeholder="Titel"><textarea class="input" name="body" rows="2" placeholder="Nachricht..."></textarea><div class="row"><select name="level" style="width:140px"><option value="info">Info</option><option value="warn">Warnung</option><option value="critical">Kritisch</option></select><button class="btn btn-acc btn-sm" type="submit">Veröffentlichen</button></div></form>
       <div class="card pad stack">${state.announcements.map(x=>`<div class="row between wrap-row" style="border-bottom:1px solid var(--line);padding:.4rem 0"><div><strong>${esc(x.title)}</strong> <span class="status-pill s-${x.is_active?'published':'draft'}">${x.is_active?'Aktiv':'Aus'}</span><div class="xs muted">${esc(x.body)}</div></div><div class="row"><button class="btn btn-ghost btn-sm" type="button" data-action="tog-ann" data-id="${x.id}" data-on="${x.is_active}">${x.is_active?'Aus':'An'}</button><button class="btn btn-danger btn-sm" type="button" data-action="del-ann" data-id="${x.id}">${ic('trash',12)}</button></div></div>`).join('')||'<div class="small muted">Keine.</div>'}</div>
     </div>`
+
+    :state.adminTab==='system'?`<div class="stack">
+      <form id="sys-form" class="card pad stack" novalidate>
+        <h3 style="margin:0">Globale System-Einstellungen</h3>
+        <div class="grid-2">
+          <label class="toggle"><input type="checkbox" name="maintenance_mode" ${state.settings.maintenance_mode?'checked':''}> Wartungsmodus</label>
+          <label class="toggle"><input type="checkbox" name="registration_open" ${state.settings.registration_open!==false?'checked':''}> Registrierung offen</label>
+          <label class="toggle"><input type="checkbox" name="bookings_open" ${state.settings.bookings_open!==false?'checked':''}> Buchungen erlaubt</label>
+          <label class="xs muted">Storno-Sperre (Std. vor Start)<input class="input" name="cancel_cutoff_hours" type="number" min="0" max="720" value="${cutoffHrs()}"></label>
+        </div>
+        <label class="xs muted">Globaler Banner-Text (leer = aus)<input class="input" name="banner_text" value="${esc(state.settings.banner_text||'')}"></label>
+        <label class="xs muted">Zahlungshinweise (IBAN / PayPal)<textarea class="input" name="payment_instructions" rows="2">${esc(state.settings.payment_instructions||'')}</textarea></label>
+        <button class="btn btn-acc btn-sm" type="submit">Speichern</button>
+      </form>
+      <div class="card pad stack"><h3 style="margin:0">Exporte &amp; Backup</h3><div class="row wrap-row">
+        <button class="btn btn-ghost btn-sm" type="button" data-action="exp-backup">${ic('download',13)} JSON-Backup</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="exp-users-csv">${ic('download',13)} User CSV</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="exp-events-csv">${ic('download',13)} Events CSV</button>
+      </div></div>
+    </div>`
+
+    :state.adminTab==='logs'?`<div class="card pad stack">
+      <input class="input" id="log-q" placeholder="Audit-Log durchsuchen..." value="${esc(state.logQ)}">
+      <div class="table-wrap"><table><thead><tr><th>Zeit</th><th>Aktion</th><th>Ziel</th><th>Meta</th></tr></thead><tbody>
+        ${logs.map(l=>`<tr><td class="xs muted">${fmtDate(l.created_at)}</td><td><code>${esc(l.action)}</code></td><td class="xs">${esc(l.target_type)}</td><td class="xs muted">${esc(JSON.stringify(l.meta||{}))}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Keine Logs.</td></tr>'}
+      </tbody></table></div>
+    </div>`
+
     :`<div class="stack"><div class="row between"><h3>Rollen</h3><button class="btn btn-primary btn-sm" type="button" data-action="new-role">+ Rolle</button></div>${state.roles.map(r=>`<div class="card pad row between"><strong>${esc(r.label)} (Rang ${r.rank})</strong><button class="btn btn-ghost btn-sm" type="button" data-action="edit-role" data-slug="${esc(r.slug)}">Bearbeiten</button></div>`).join('')}</div>`}
   </div>`;
 }
@@ -430,11 +551,12 @@ function renderProfile(na){
         </div>
         <div class="card pad stack"><h3 style="margin:0">Transaktionen</h3>${state.myTx.slice(0,8).map(t=>`<div class="row between small"><span>${esc(t.note)}</span><strong style="color:${t.amount_cents>=0?'var(--ok)':'var(--err)'}">${t.amount_cents>=0?'+':''}${fmtEur(t.amount_cents)}</strong></div>`).join('')||'<div class="xs muted">Leer</div>'}</div>
       </div>
-      <div class="card pad stack"><div class="row"><div class="avatar">${esc((p.display_name||'U')[0].toUpperCase())}</div><div><div class="row"><h2 style="margin:0">${esc(p.display_name)}</h2>${p.is_verified?`<span style="color:var(--acc)">${ic('badge',17)}</span>`:''}</div><div class="xs muted">${esc(state.user.email)}</div><div class="row wrap-row"><span class="tag tag-soft">${esc(p.role)}</span><span class="tag ${pl?.rank>=20?'tag-ultra':'tag-acc'}">${esc(pl?.name||'Free')}</span></div></div></div>
+      <div class="card pad stack"><div class="row">${safeUrl(p.avatar_url)?`<img class="avatar" src="${esc(safeUrl(p.avatar_url))}" alt="Avatar">`:`<div class="avatar">${esc((p.display_name||'U')[0].toUpperCase())}</div>`}<div><div class="row"><h2 style="margin:0">${esc(p.display_name)}</h2>${p.is_verified?`<span style="color:var(--acc)">${ic('badge',17)}</span>`:''}</div><div class="xs muted">${esc(state.user.email)}</div><div class="row wrap-row"><span class="tag tag-soft">${esc(p.role)}</span><span class="tag ${pl?.rank>=20?'tag-ultra':'tag-acc'}">${esc(pl?.name||'Free')}</span></div></div></div>
         <div class="row wrap-row"><button class="btn btn-acc btn-sm" type="button" data-action="open-plans">${ic('crown',13)} Memberships</button><button class="btn btn-ghost btn-sm" type="button" data-action="toggle-dark">${ic(dark?'sun':'moon',13)} ${dark?'Light':'Dark'}</button>${pl?.perks?.ad_free?`<button class="btn btn-ghost btn-sm" type="button" data-action="toggle-banners">${hideBanners?'Banner zeigen':'Banner aus'}</button>`:''}</div>
         <form id="profile-form" class="stack" novalidate>
           <label class="xs muted">Anzeigename<input class="input" name="name" value="${esc(p.display_name)}"></label>
           <label class="xs muted">Handle ${p.handle?`${ic('lock',11)} (nur Admin änderbar)`:'(einmalig wählbar)'}<input class="input" name="handle" value="${esc(p.handle||'')}" placeholder="z.B. max_berlin" ${p.handle?'readonly style="opacity:.65"':''}></label>
+          <label class="xs muted">Avatar-URL<input class="input" name="avatar_url" placeholder="https://..." value="${esc(p.avatar_url||'')}"></label>
           <label class="xs muted">Bio<textarea class="input" name="bio" rows="2">${esc(p.bio||'')}</textarea></label>
           <button class="btn btn-primary" type="submit">Speichern</button>
         </form>
@@ -450,19 +572,9 @@ function renderProfile(na){
 
 function render(na){updateChrome();if(renderBanned())return;if(state.view==='events')renderEvents(na);else if(state.view==='community')renderCommunity(na);else if(state.view==='bookings')renderBookings(na);else if(state.view==='support')renderSupport(na);else if(state.view==='manage')renderManage(na);else if(state.view==='admin')renderAdmin(na);else renderProfile(na);}
 
-async function refreshEventChat(evId){
-  const box=document.getElementById('ev-chat');if(!box)return;
-  const ev=state.events.find(e=>e.id===evId);
-  const{data}=await supabase.from('event_messages').select('*').eq('event_id',evId).order('created_at',{ascending:true}).limit(100);
-  box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_pinned?'staff':''}"><div class="row between"><strong class="xs">${esc(state.pp[m.user_id]?.display_name||'User')} ${m.is_pinned?ic('pin',11):''}</strong><div class="row">${isMgr(ev)||hasPerm('moderate_comments')?`<button class="link-btn" type="button" data-action="pin-msg" data-id="${m.id}" data-pin="${!m.is_pinned}">${ic('pin',12)}</button>`:''}${state.user&&(m.user_id===state.user.id||isMgr(ev)||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-msg" data-id="${m.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Noch keine Nachrichten.</div>';
-  box.scrollTop=box.scrollHeight;
-}
-async function refreshEventPolls(evId){
-  const box=document.getElementById('ev-polls');if(!box)return;
-  const[pR,vR]=await Promise.all([supabase.from('event_polls').select('*').eq('event_id',evId).order('created_at',{ascending:false}),supabase.from('event_poll_votes').select('*')]);
-  const votes=vR.data||[];
-  box.innerHTML=(pR.data||[]).map(poll=>{const pv=votes.filter(v=>v.poll_id===poll.id),myV=state.user?pv.find(v=>v.user_id===state.user.id)?.option_index:undefined;return `<div class="card pad stack" style="background:var(--surface-2)"><div class="row between"><strong>${esc(poll.question)}</strong><span class="xs muted">${pv.length} Stimmen</span></div>${(poll.options||[]).map((o,i)=>{const cnt=pv.filter(v=>v.option_index===i).length,pct=pv.length?Math.round(cnt/pv.length*100):0;return `<button class="btn ${myV===i?'btn-acc':'btn-ghost'} btn-sm" style="justify-content:space-between;width:100%" type="button" data-action="vote-poll" data-poll="${poll.id}" data-idx="${i}"><span>${esc(o)}</span><span>${pct}% (${cnt})</span></button>`;}).join('')}</div>`;}).join('')||'<div class="xs muted">Noch keine Umfragen.</div>';
-}
+async function refreshEventChat(evId){const box=document.getElementById('ev-chat');if(!box)return;const ev=state.events.find(e=>e.id===evId);const{data}=await supabase.from('event_messages').select('*').eq('event_id',evId).order('created_at',{ascending:true}).limit(100);box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_pinned?'staff':''}"><div class="row between"><strong class="xs">${esc(state.pp[m.user_id]?.display_name||'User')} ${m.is_pinned?ic('pin',11):''}</strong><div class="row">${isMgr(ev)||hasPerm('moderate_comments')?`<button class="link-btn" type="button" data-action="pin-msg" data-id="${m.id}" data-pin="${!m.is_pinned}">${ic('pin',12)}</button>`:''}${state.user&&(m.user_id===state.user.id||isMgr(ev)||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-msg" data-id="${m.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Noch keine Nachrichten.</div>';box.scrollTop=box.scrollHeight;}
+async function refreshEventPolls(evId){const box=document.getElementById('ev-polls');if(!box)return;const[pR,vR]=await Promise.all([supabase.from('event_polls').select('*').eq('event_id',evId).order('created_at',{ascending:false}),supabase.from('event_poll_votes').select('*')]);const votes=vR.data||[];box.innerHTML=(pR.data||[]).map(poll=>{const pv=votes.filter(v=>v.poll_id===poll.id),myV=state.user?pv.find(v=>v.user_id===state.user.id)?.option_index:undefined;return `<div class="card pad stack" style="background:var(--surface-2)"><div class="row between"><strong>${esc(poll.question)}</strong><span class="xs muted">${pv.length} Stimmen</span></div>${(poll.options||[]).map((o,i)=>{const cnt=pv.filter(v=>v.option_index===i).length,pct=pv.length?Math.round(cnt/pv.length*100):0;return `<button class="btn ${myV===i?'btn-acc':'btn-ghost'} btn-sm" style="justify-content:space-between;width:100%" type="button" data-action="vote-poll" data-poll="${poll.id}" data-idx="${i}"><span>${esc(o)}</span><span>${pct}% (${cnt})</span></button>`;}).join('')}</div>`;}).join('')||'<div class="xs muted">Noch keine Umfragen.</div>';}
+
 async function openDetailModal(evId, keepTab=false){
   const ev=state.events.find(e=>e.id===evId);if(!ev)return;
   state.openEventId=evId;if(!keepTab)state.detailTab='info';
@@ -470,6 +582,7 @@ async function openDetailModal(evId, keepTab=false){
   const myB=state.myBookings.find(b=>b.event_id===evId&&b.status!=='cancelled');
   const free=Math.max(0,ev.capacity-bookedOf(evId));
   const tiers=Array.isArray(ev.ticket_tiers)?ev.ticket_tiers:[],agenda=Array.isArray(ev.agenda)?ev.agenda:[],faq=Array.isArray(ev.faq)?ev.faq:[];
+  const hasPaid=Number(ev.price_cents)>0||tiers.some(t=>Number(t.price_cents)>0);
   let comments=[];if(!lk&&state.detailTab==='reviews'){const{data}=await supabase.from('comments').select('*').eq('event_id',evId).order('created_at',{ascending:false});comments=data||[];}
   openModal(`<div class="cover ${lk?'locked':''} ${ev.is_ultra?'event-ultra':''}" style="${coverStyle(ev)};border-radius:14px;height:160px;margin-bottom:.8rem"><div class="row between"><div class="row">${ev.is_ultra?`<span class="tag tag-ultra">${ic('zap',10)} ULTRA EVENT</span>`:''}<span class="tag">${esc(ev.category)}</span></div><button class="btn btn-sm" style="background:rgba(255,255,255,.9);color:#111;border-radius:999px;min-height:30px;padding:0 .5rem" type="button" data-close="1">${ic('x',14)}</button></div><h2 style="margin:0">${esc(ev.title)}</h2></div>
     ${lk?`<div class="alert">${ic('lock',15)}<span>Mitglieder-Event (${esc(ev.required_membership)}).</span><button class="btn btn-acc btn-sm" type="button" data-action="open-plans">Pläne</button></div>`
@@ -487,9 +600,9 @@ async function openDetailModal(evId, keepTab=false){
           ${ev.visibility==='invite_only'?`<input class="input" name="invite" placeholder="Einladungscode">`:''}
           ${ev.custom_question?`<input class="input" name="answer" placeholder="${esc(ev.custom_question)}">`:''}
           <div id="book-quote" class="price-box"></div>
-          ${ev.price_cents>0?`<label class="toggle"><input type="checkbox" name="show_on_board"> <span>20 Sek. auf dem <strong>Live Bought Board</strong> anzeigen</span></label>`:''}
+          ${hasPaid?`<label class="toggle"><input type="checkbox" name="show_on_board"> <span>20 Sek. auf dem <strong>Live Bought Board</strong> anzeigen</span></label>`:''}
           <div id="book-err" class="alert alert-err hidden"></div>
-          <button class="btn btn-acc" type="button" data-action="book" data-id="${ev.id}">${ic('ticket',14)} ${ev.price_cents>0?'Reservieren':'Jetzt buchen'}</button>
+          <button class="btn btn-acc" type="button" data-action="book" data-id="${ev.id}">${ic('ticket',14)} ${hasPaid?'Reservieren':'Jetzt buchen'}</button>
         </form>`}
         <div class="row wrap-row">
           <button class="btn btn-ghost btn-sm" type="button" data-action="ics" data-id="${ev.id}">${ic('calendar',12)} .ics</button>
@@ -501,7 +614,7 @@ async function openDetailModal(evId, keepTab=false){
       :state.detailTab==='chat'?`<div class="stack"><div id="ev-chat" class="chat-box"></div>${state.user?`<form id="ev-chat-form" data-id="${ev.id}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`:'<div class="xs muted">Bitte einloggen.</div>'}</div>`
       :state.detailTab==='polls'?`<div class="stack">${isMgr(ev)||hasPerm('manage_polls')?`<form id="poll-form" data-id="${ev.id}" class="card pad stack" style="background:var(--surface-2)" novalidate><input class="input" name="question" placeholder="Frage..."><input class="input" name="options" placeholder="Optionen (Komma-getrennt)"><button class="btn btn-acc btn-sm" type="submit">Starten</button></form>`:''}<div id="ev-polls" class="stack"></div></div>`
       :`<div class="stack">${state.user?`<form id="comment-form" data-id="${ev.id}" class="stack" novalidate><select name="rating" style="width:140px"><option value="5">5/5</option><option value="4">4/5</option><option value="3">3/5</option><option value="2">2/5</option><option value="1">1/5</option></select><div class="row"><input class="input" name="body" placeholder="Bewertung..."><button class="btn btn-acc btn-sm" type="submit">Posten</button></div></form>`:''}
-      ${comments.map(c=>`<div class="card pad" style="background:var(--surface-2)"><div class="row between"><strong class="xs">${esc(state.pp[c.user_id]?.display_name||'User')} · ${c.rating}/5 ${ic('star',11,'#f59e0b')}</strong><div class="row">${state.user&&(c.user_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-comment" data-id="${c.id}" data-ev="${ev.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(c.body)}</div></div>`).join('')||'<div class="xs muted">Keine Bewertungen.</div>'}</div>`}
+      ${comments.map(c=>`<div class="card pad" style="background:var(--surface-2)"><div class="row between"><strong class="xs">${esc(state.pp[c.user_id]?.display_name||'User')} · ${c.rating}/5 ${ic('star',11,'#f59e0b')}</strong><div class="row"><button class="link-btn" type="button" data-action="report" data-type="comment" data-id="${c.id}">${ic('flag',12)}</button>${state.user&&(c.user_id===state.user.id||hasPerm('moderate_comments'))?`<button class="link-btn" type="button" data-action="del-comment" data-id="${c.id}" data-ev="${ev.id}">${ic('trash',12)}</button>`:''}</div></div><div class="small">${esc(c.body)}</div></div>`).join('')||'<div class="xs muted">Keine Bewertungen.</div>'}</div>`}
     </div>`}`);
   if(!lk&&state.detailTab==='info')updatePriceBox(evId);
   if(!lk&&state.detailTab==='chat')await refreshEventChat(evId);
@@ -522,7 +635,7 @@ function renderAttTable(){
       ${b.status==='pending_approval'?`<button class="btn btn-ok btn-sm" type="button" data-action="app-bk" data-id="${b.id}" data-ok="1">${ic('check',12)}</button>`:''}
       ${b.status==='confirmed'&&!b.checked_in_at?`<button class="btn btn-ok btn-sm" type="button" data-action="qchk" data-ev="${state.attEventId}" data-code="${esc(b.ticket_code)}">${ic('check',12)}</button>`:''}
       ${b.checked_in_at?`<button class="btn btn-ghost btn-sm" type="button" data-action="unchk" data-id="${b.id}">${ic('refresh',12)}</button>`:''}
-      ${b.status!=='cancelled'?`<button class="btn btn-danger btn-sm" type="button" data-action="adm-cancel-bk" data-id="${b.id}" data-ev="${state.attEventId}" title="Für Teilnehmer stornieren">Storno</button>`:''}
+      ${b.status!=='cancelled'?`<button class="btn btn-danger btn-sm" type="button" data-action="adm-cancel-bk" data-id="${b.id}" data-ev="${state.attEventId}">Storno</button>`:''}
     </div></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Keine Buchungen.</td></tr>'}</tbody></table></div>`;
 }
 async function openAttendeesModal(evId, silent=false){
@@ -543,7 +656,7 @@ async function openAttendeesModal(evId, silent=false){
 async function openStaffModal(evId){const{data}=await supabase.from('event_staff').select('*').eq('event_id',evId);openModal(`<div class="row between"><h3>Event-Team</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><form id="staff-form" data-id="${evId}" class="row wrap-row" style="margin:.7rem 0" novalidate><select name="user_id" style="flex:1">${Object.values(state.pp).map(p=>`<option value="${p.id}">${esc(p.display_name)}</option>`).join('')}</select><select name="role" style="width:120px"><option value="scanner">Scanner</option><option value="editor">Co-Host</option></select><button class="btn btn-acc btn-sm" type="submit">+</button></form><div class="stack">${(data||[]).map(s=>`<div class="row between card pad"><span><strong>${esc(state.pp[s.user_id]?.display_name||s.user_id)}</strong> · ${esc(s.role)}</span><button class="btn btn-danger btn-sm" type="button" data-action="rm-staff" data-ev="${evId}" data-uid="${s.user_id}">${ic('trash',12)}</button></div>`).join('')||'<div class="xs muted">Leer</div>'}</div>`);}
 
 function openEventEditor(ev=null){
-  const dt=ev?new Date(new Date(ev.starts_at).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):new Date(Date.now()+3*86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+  const dt=toLocalInput(ev?.starts_at)||toLocalInput(new Date(Date.now()+3*86400000));
   const tiers=(ev?.ticket_tiers||[]).map(t=>`${t.name}|${((t.price_cents||0)/100).toFixed(2)}`).join('\n');
   const promos=(ev?.promo_codes||[]).map(p=>`${p.code}|${p.percent}`).join('\n');
   const agenda=(ev?.agenda||[]).map(a=>`${a.time}|${a.title}|${a.speaker||''}`).join('\n');
@@ -629,27 +742,46 @@ function openPlansModal(){
     }).join('')}</div>`);
 }
 
+function openPlanEditor(plId){
+  const pl=state.plans.find(x=>x.id===plId);if(!pl)return;
+  openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">Plan bearbeiten: ${esc(pl.name)}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
+    <form id="plan-form" data-id="${pl.id}" class="stack" novalidate>
+      <div class="grid-2"><label class="xs muted">Name<input class="input" name="name" value="${esc(pl.name)}"></label><label class="xs muted">Preis EUR<input class="input" name="price" value="${(Number(pl.price_cents||0)/100).toFixed(2).replace('.',',')}"></label></div>
+      <div class="grid-2"><label class="xs muted">Rabatt %<input class="input" name="discount_percent" type="number" min="0" max="100" value="${pl.discount_percent||0}"></label><label class="xs muted">Laufzeit (Tage)<input class="input" name="duration_days" type="number" min="1" value="${pl.duration_days||30}"></label></div>
+      <div class="grid-2"><label class="xs muted">Wallet-Bonus EUR<input class="input" name="wallet_bonus" value="${(Number(pl.wallet_bonus_cents||0)/100).toFixed(2).replace('.',',')}"></label><label class="xs muted">Wartelisten-Prio<input class="input" name="waitlist_priority" type="number" value="${pl.waitlist_priority||0}"></label></div>
+      <label class="xs muted">Beschreibung<input class="input" name="description" value="${esc(pl.description||'')}"></label>
+      <div class="row wrap-row">
+        <label class="toggle"><input type="checkbox" name="priority_support" ${pl.priority_support?'checked':''}> Priority-Support</label>
+        <label class="toggle"><input type="checkbox" name="highlighted" ${pl.highlighted?'checked':''}> Hervorgehoben</label>
+        <label class="toggle"><input type="checkbox" name="is_active" ${pl.is_active?'checked':''}> Aktiv</label>
+      </div>
+      <button class="btn btn-acc" type="submit">Plan speichern</button>
+    </form>`);
+}
+
 function openUserProfileModal(uid){const u=state.pp[uid];if(!u)return;const f=state.myFollows.has(uid),posts=state.posts.filter(p=>p.author_id===uid);openModal(`<div class="row between" style="margin-bottom:.75rem"><div class="row"><div class="avatar">${esc((u.display_name||'U')[0].toUpperCase())}</div><div><strong>${esc(u.display_name)}</strong> ${u.is_verified?`<span style="color:var(--acc)">${ic('badge',13)}</span>`:''}<div class="xs muted">@${esc(u.handle||'user')} · ${esc(u.active_tier||'free')}</div></div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><p class="small">${esc(u.bio||'Keine Bio.')}</p>${state.user&&uid!==state.user.id?`<div class="row" style="margin-bottom:.7rem"><button class="btn ${f?'btn-ghost':'btn-acc'} btn-sm" type="button" data-action="follow" data-id="${uid}">${f?'Folge ich':'Folgen'}</button><button class="btn btn-primary btn-sm" type="button" data-action="req-dm" data-id="${uid}">${ic('msg',13)} DM</button></div>`:''}<div class="stack">${posts.map(p=>`<div class="post-card"><div class="small">${esc(p.body)}</div></div>`).join('')||'<div class="xs muted">Keine Beiträge.</div>'}</div>`);}
 
 function openAdminUserModal(uid){
   const p=state.admin.profiles.find(x=>x.id===uid);if(!p)return;const isSelf=p.id===state.user.id;
-  const mutedUntil=p.muted_until?new Date(new Date(p.muted_until).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${esc(p.display_name)}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
     <form id="admin-user-form" data-id="${p.id}" class="stack" novalidate>
       <div class="grid-2"><label class="xs muted">Rolle<select name="role">${state.roles.map(r=>`<option value="${r.slug}" ${p.role===r.slug?'selected':''}>${esc(r.label)}</option>`).join('')}</select></label><label class="xs muted">Handle (Admin)<input class="input" name="handle" value="${esc(p.handle||'')}"></label></div>
-      <div class="grid-2"><label class="xs muted">Max. Events<input class="input" name="max_events" type="number" value="${p.max_events??10}"></label><label class="xs muted">Stumm bis<input class="input" name="muted_until" type="datetime-local" value="${mutedUntil}"></label></div>
+      <div class="grid-2"><label class="xs muted">Max. Events<input class="input" name="max_events" type="number" value="${p.max_events??10}"></label><label class="xs muted">Stumm bis<input class="input" name="muted_until" type="datetime-local" value="${toLocalInput(p.muted_until)}"></label></div>
+      <div class="grid-2"><label class="xs muted">Gesperrt bis (leer = dauerhaft)<input class="input" name="banned_until" type="datetime-local" value="${toLocalInput(p.banned_until)}"></label><label class="xs muted">Sperrgrund<input class="input" name="ban_reason" value="${esc(p.ban_reason||'')}"></label></div>
       <div class="row wrap-row"><label class="toggle"><input type="checkbox" name="chat_restricted" ${p.chat_restricted?'checked':''} ${isSelf?'disabled':''}> Chat sperren</label><label class="toggle"><input type="checkbox" name="can_use_event_chat" ${p.can_use_event_chat!==false?'checked':''}> Event-Chat</label><label class="toggle"><input type="checkbox" name="can_use_dm" ${p.can_use_dm!==false?'checked':''}> DMs</label><label class="toggle"><input type="checkbox" name="is_verified" ${p.is_verified?'checked':''}> Haken</label><label class="toggle"><input type="checkbox" name="is_banned" ${p.is_banned?'checked':''} ${isSelf?'disabled':''}> Gesperrt</label></div>
-      <input class="input" name="ban_reason" placeholder="Sperrgrund" value="${esc(p.ban_reason||'')}">
       <div class="perm-grid">${PERM_DEFS.map(([k,l])=>{const ov=p.permissions?.[k];return `<div class="perm-row"><span>${l}</span><select name="perm_${k}"><option value="inherit" ${ov===undefined?'selected':''}>Standard</option><option value="true" ${ov===true?'selected':''}>Erlaubt</option><option value="false" ${ov===false?'selected':''}>Verweigert</option></select></div>`;}).join('')}</div>
+      <label class="xs muted">Interne Admin-Notiz<textarea class="input" name="admin_notes" rows="2">${esc(p.admin_notes||'')}</textarea></label>
       <div class="row wrap-row"><button class="btn btn-primary btn-sm" type="submit">Speichern</button><button class="btn btn-ghost btn-sm" type="button" data-action="adj-bal" data-id="${p.id}">Guthaben +/-</button><button class="btn btn-ghost btn-sm" type="button" data-action="reset-strikes" data-id="${p.id}">Strikes reset</button>${p.membership_tier!=='free'?`<button class="btn btn-danger btn-sm" type="button" data-action="revoke-mem" data-id="${p.id}">Membership weg</button>`:''}${!isSelf?`<button class="btn btn-danger btn-sm" type="button" data-action="del-user" data-id="${p.id}">User löschen</button>`:''}</div>
     </form>`);
 }
+
 async function refreshDmChat(rid){const box=document.getElementById('dm-box');if(!box)return;const{data}=await supabase.from('dm_messages').select('*').eq('request_id',rid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.sender_id===state.user.id?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
 async function openDmModal(rid){state.openDmId=rid;openModal(`<div class="row between" style="margin-bottom:.6rem"><h3 style="margin:0">Direktnachrichten</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div id="dm-box" class="chat-box" style="margin-bottom:.6rem"></div><form id="dm-form" data-id="${rid}" class="row" novalidate><input class="input" name="body" placeholder="Nachricht..."><button class="btn btn-acc btn-sm" type="submit">${ic('send',14)}</button></form>`);await refreshDmChat(rid);}
 async function refreshTicketChat(tid){const box=document.getElementById('sup-msgs');if(!box)return;const{data}=await supabase.from('support_messages').select('*').eq('ticket_id',tid).order('created_at',{ascending:true});box.innerHTML=(data||[]).map(m=>`<div class="chat-msg ${m.is_internal?'internal':m.is_staff?'staff':''}"><strong class="xs">${esc(state.pp[m.sender_id]?.display_name||'User')} ${m.is_internal?'(Intern)':m.is_staff?'(Support)':''}</strong><div class="small">${esc(m.body)}</div></div>`).join('')||'<div class="xs muted">Leer</div>';box.scrollTop=box.scrollHeight;}
 async function openTicketModal(tid){
   state.openTicketId=tid;
   const t=state.myTickets.find(x=>x.id===tid)||state.admin.tickets.find(x=>x.id===tid);if(!t)return;
+  state.openTicketMeta=`${t.status}|${t.priority}`;
   const staff=hasPerm('manage_support'),closed=t.status==='closed';
   openModal(`<div class="row between" style="margin-bottom:.65rem"><div><h3 style="margin:0">${esc(t.subject)}</h3><div class="xs muted">${esc(t.category)} · ${esc(t.priority)} · ${esc(t.status)}</div></div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
     ${staff?`<div class="row wrap-row" style="margin-bottom:.65rem"><select id="tk-status" data-id="${t.id}" style="width:auto"><option value="open" ${t.status==='open'?'selected':''}>Offen</option><option value="in_progress" ${t.status==='in_progress'?'selected':''}>In Bearbeitung</option><option value="waiting" ${t.status==='waiting'?'selected':''}>Wartet</option><option value="closed" ${t.status==='closed'?'selected':''}>Geschlossen</option></select><select id="tk-prio" data-id="${t.id}" style="width:auto"><option value="low" ${t.priority==='low'?'selected':''}>Niedrig</option><option value="normal" ${t.priority==='normal'?'selected':''}>Normal</option><option value="high" ${t.priority==='high'?'selected':''}>Hoch</option><option value="urgent" ${t.priority==='urgent'?'selected':''}>Dringend</option></select></div>`:''}
@@ -667,6 +799,7 @@ document.body.addEventListener('input',e=>{
   if(e.target.id==='search-input'){state.q=e.target.value;renderEvents(true);const x=document.getElementById('search-input');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}}
   if(e.target.id==='social-q'){state.socialQ=e.target.value;renderCommunity(true);const x=document.getElementById('social-q');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}}
   if(e.target.id==='user-q'){state.userQ=e.target.value;renderAdmin(true);const x=document.getElementById('user-q');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}}
+  if(e.target.id==='log-q'){state.logQ=e.target.value;renderAdmin(true);const x=document.getElementById('log-q');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}}
   if(e.target.id==='att-q'){state.attQ=e.target.value;renderAttTable();}
   if(e.target.closest('#book-form'))updatePriceBox(e.target.closest('#book-form').dataset.ev);
 });
@@ -685,6 +818,23 @@ document.body.addEventListener('click',async e=>{
   try{
     if(a==='go-wallet'){state.view='profile';render();}
     else if(a==='go-support'){state.view='support';render();}
+    else if(a==='uf'){state.userFilter=el.dataset.val;renderAdmin(true);}
+    else if(a==='repf'){state.repFilter=el.dataset.val;renderAdmin(true);}
+    else if(a==='res-rep'){const{error}=await supabase.from('reports').update({status:el.dataset.st,resolved_by:state.user.id}).eq('id',id);if(error)throw error;toast('Meldung aktualisiert','ok');await loadData(true);}
+    else if(a==='del-rep-target'){
+      if(!confirm('Gemeldeten Inhalt wirklich löschen?'))return;
+      const t=el.dataset.type,tid=el.dataset.tid;
+      if(t==='comment'){const{error}=await supabase.from('comments').delete().eq('id',tid);if(error)throw error;}
+      else if(t==='event'){const{error}=await supabase.from('events').delete().eq('id',tid);if(error)throw error;}
+      await supabase.from('reports').update({status:'resolved',resolved_by:state.user.id}).eq('id',id);
+      toast('Ziel gelöscht & Meldung erledigt','ok');await loadData(true);
+    }
+    else if(a==='tog-ultra'){const{error}=await supabase.from('events').update({is_ultra:el.dataset.on!=='true'}).eq('id',id);if(error)throw error;toast('Ultra-Status aktualisiert','ok');await loadData(true);}
+    else if(a==='tog-feat'){const{error}=await supabase.from('events').update({is_featured:el.dataset.on!=='true'}).eq('id',id);if(error)throw error;toast('Highlight aktualisiert','ok');await loadData(true);}
+    else if(a==='edit-plan')openPlanEditor(id);
+    else if(a==='exp-backup'){dlFile(`eventapp-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({events:state.events,profiles:state.admin.profiles,reports:state.admin.reports,announcements:state.announcements,settings:state.settings,plans:state.plans},null,2),'application/json');toast('JSON-Backup gespeichert','ok');}
+    else if(a==='exp-users-csv'){dlFile('users.csv',['ID;Name;Handle;Rolle;GuthabenEUR;Plan;Gesperrt;Strikes',...(state.admin.profiles||[]).map(p=>`${p.id};"${(p.display_name||'').replace(/"/g,'""')}";${p.handle||''};${p.role};${(Number(p.balance_cents||0)/100).toFixed(2)};${p.membership_tier||'free'};${p.is_banned};${p.word_strikes||0}`)].join('\n'),'text/csv');toast('User CSV gespeichert','ok');}
+    else if(a==='exp-events-csv'){dlFile('events.csv',['ID;Titel;Kategorie;Status;Ultra;Start;Kapazitaet;PreisEUR',...(state.events||[]).map(ev=>`${ev.id};"${(ev.title||'').replace(/"/g,'""')}";${ev.category};${ev.status};${ev.is_ultra};${ev.starts_at};${ev.capacity};${(Number(ev.price_cents||0)/100).toFixed(2)}`)].join('\n'),'text/csv');toast('Events CSV gespeichert','ok');}
     else if(a==='toggle-banners'){localStorage.setItem('ea_hide_banners',localStorage.getItem('ea_hide_banners')==='1'?'0':'1');updateChrome();renderProfile(true);}
     else if(a==='reopen-tk'){const{error}=await supabase.from('support_tickets').update({status:'open',updated_at:new Date().toISOString()}).eq('id',id);if(error)throw error;toast('Ticket wieder geöffnet','ok');await loadData(true);await openTicketModal(id);}
     else if(a==='save-event')await saveEventForm();
@@ -724,7 +874,7 @@ document.body.addEventListener('click',async e=>{
     else if(a==='qchk'){const{error}=await supabase.rpc('checkin_ticket',{p_event_id:el.dataset.ev,p_ticket_code:el.dataset.code});if(error)throw error;toast('Eingecheckt','ok');await openAttendeesModal(el.dataset.ev,true);}
     else if(a==='unchk'){const{error}=await supabase.rpc('undo_checkin',{p_booking_id:id});if(error)throw error;toast('Check-in entfernt');await openAttendeesModal(state.attEventId,true);}
     else if(a==='app-bk'){const{error}=await supabase.rpc('approve_booking',{p_booking_id:id,p_approve:el.dataset.ok==='1'});if(error)throw error;await openAttendeesModal(state.attEventId,true);}
-    else if(a==='mark-paid'){const ref=prompt('Zahlungsreferenz:')||'';const{error}=await supabase.rpc('mark_booking_paid',{p_booking_id:id,p_ref:ref});if(error)throw error;toast('Bezahlt','ok');await loadData(true);if(el.dataset.ev)await openAttendeesModal(el.dataset.ev,true);}
+    else if(a==='mark-paid'){const ref=prompt('Zahlungsreferenz:')||'';const{error}=await supabase.rpc('mark_booking_paid',{p_booking_id:id,p_ref:ref});if(error)throw error;toast('Bezahlt & Host ausgezahlt','ok');await loadData(true);if(el.dataset.ev)await openAttendeesModal(el.dataset.ev,true);}
     else if(a==='vote-poll'){if(!state.user)return openAuthModal('login');await supabase.from('event_poll_votes').upsert({poll_id:el.dataset.poll,user_id:state.user.id,option_index:Number(el.dataset.idx)});await refreshEventPolls(state.openEventId);}
     else if(a==='pin-msg'){await supabase.from('event_messages').update({is_pinned:el.dataset.pin==='true'}).eq('id',id);await refreshEventChat(state.openEventId);}
     else if(a==='del-msg'){await supabase.from('event_messages').delete().eq('id',id);await refreshEventChat(state.openEventId);}
@@ -754,7 +904,7 @@ document.body.addEventListener('click',async e=>{
     else if(a==='edit-event')openEventEditor(state.events.find(x=>x.id===id));
     else if(a==='del-event'){if(!confirm('Löschen?'))return;await supabase.from('events').delete().eq('id',id);await loadData(true);}
     else if(a==='qr'){const b=state.myBookings.find(x=>x.id===id);if(b){openModal(`<div class="stack" style="align-items:center;text-align:center"><div class="row between" style="width:100%"><h3>Ticket</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><div class="qr-box">${drawQR(b.ticket_code)}</div><code style="font-size:1.1rem;font-weight:900">${esc(b.ticket_code)}</code><div class="xs muted">${b.seats}x ${esc(b.tier_name||'Standard')}</div></div>`);renderScannableQR(b.ticket_code,modalRoot.querySelector('.qr-box'));}}
-    else if(a==='cancel-bk'){if(!confirm('Stornieren?'))return;await supabase.rpc('cancel_booking',{p_booking_id:id});await loadData(true);}
+    else if(a==='cancel-bk'){if(!confirm('Stornieren?'))return;const{error}=await supabase.rpc('cancel_booking',{p_booking_id:id});if(error)throw error;toast('Buchung storniert','ok');await loadData(true);}
     else if(a==='open-ticket')await openTicketModal(id);
     else if(a==='new-ticket')openModal(`<div class="row between"><h3>Neues Ticket</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><form id="ticket-form" class="stack" novalidate><input class="input" name="subject" placeholder="Betreff"><textarea class="input" name="body" rows="3" placeholder="Nachricht..."></textarea><button class="btn btn-acc" type="submit">Senden</button></form>`);
     else if(a==='del-bw'){await supabase.from('blocked_words').delete().eq('id',id);await loadData(true);}
@@ -783,14 +933,16 @@ document.body.addEventListener('submit',async e=>{
     else if(f.id==='post-form'){if(!d.body?.trim())return;const{data,error}=await supabase.rpc('safe_post_profile_post',{p_body:d.body,p_visibility:d.visibility||'public'});if(error)throw error;if(!data.ok){toast(data.message,'err');await loadData(true);return;}f.reset();toast('Gepostet','ok');await loadData(true);}
     else if(f.id==='dm-form'){if(!d.body?.trim())return;const{data,error}=await supabase.rpc('safe_post_dm',{p_request_id:f.dataset.id,p_body:d.body});if(error)throw error;if(!data.ok){toast(data.message,'err');await loadData(true);return;}f.reset();await refreshDmChat(f.dataset.id);}
     else if(f.id==='topup-form'){const c=Math.round(parseEuro(d.amount)*100);if(c<100)throw new Error('Min. 1,00 EUR');await supabase.from('wallet_topup_requests').insert({user_id:state.user.id,amount_cents:c,note:'Aufladung',status:'pending'});f.reset();toast('Aufladung angefragt','ok');await loadData(true);}
-    else if(f.id==='profile-form'){const payload={display_name:d.name.trim(),bio:d.bio||''};if(!state.profile?.handle){const h=(d.handle||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');if(h)payload.handle=h;}const{error}=await supabase.from('profiles').update(payload).eq('id',state.user.id);if(error)throw error;toast('Gespeichert','ok');await loadData(true);}
+    else if(f.id==='profile-form'){const payload={display_name:d.name.trim(),bio:d.bio||'',avatar_url:safeUrl(d.avatar_url)||null};if(!state.profile?.handle){const h=(d.handle||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');if(h)payload.handle=h;}const{error}=await supabase.from('profiles').update(payload).eq('id',state.user.id);if(error)throw error;toast('Gespeichert','ok');await loadData(true);}
+    else if(f.id==='plan-form'){const{error}=await supabase.from('membership_plans').update({name:d.name.trim(),price_cents:Math.max(0,Math.round(parseEuro(d.price)*100)),discount_percent:Math.min(100,Math.max(0,Number(d.discount_percent)||0)),duration_days:Math.max(1,Number(d.duration_days)||30),wallet_bonus_cents:Math.max(0,Math.round(parseEuro(d.wallet_bonus)*100)),waitlist_priority:Number(d.waitlist_priority)||0,description:d.description||'',priority_support:!!f.elements.priority_support?.checked,highlighted:!!f.elements.highlighted?.checked,is_active:!!f.elements.is_active?.checked}).eq('id',f.dataset.id);if(error)throw error;closeModal();toast('Plan gespeichert','ok');await loadData(true);}
+    else if(f.id==='sys-form'){const{error}=await supabase.from('app_settings').update({maintenance_mode:!!f.elements.maintenance_mode?.checked,registration_open:!!f.elements.registration_open?.checked,bookings_open:!!f.elements.bookings_open?.checked,cancel_cutoff_hours:Math.min(720,Math.max(0,Number(d.cancel_cutoff_hours)||0)),banner_text:(d.banner_text||'').trim(),payment_instructions:(d.payment_instructions||'').trim()}).eq('id',1);if(error)throw error;toast('System-Einstellungen gespeichert','ok');await loadData(true);}
     else if(f.id==='chat-ctrl-form'){const{error}=await supabase.from('app_settings').update({global_event_chat_enabled:!!f.elements.global_event_chat_enabled?.checked,global_dm_enabled:!!f.elements.global_dm_enabled?.checked,global_posts_enabled:!!f.elements.global_posts_enabled?.checked,global_reviews_enabled:!!f.elements.global_reviews_enabled?.checked,chat_slow_mode_seconds:Number(d.chat_slow_mode_seconds)||0}).eq('id',1);if(error)throw error;toast('Gespeichert','ok');await loadData(true);}
     else if(f.id==='ann-form'){if(!d.title?.trim())throw new Error('Titel erforderlich.');const{error}=await supabase.from('announcements').insert({title:d.title.trim(),body:d.body||'',level:d.level||'info',is_active:true,created_by:state.user.id});if(error)throw error;f.reset();toast('Ankündigung veröffentlicht','ok');await loadData(true);}
     else if(f.id==='bw-form'){if(!d.word?.trim())return;await supabase.from('blocked_words').insert({word:d.word.trim().toLowerCase(),created_by:state.user.id});f.reset();await loadData(true);}
     else if(f.id==='appeal-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:'Einspruch',category:'appeal',priority:'high',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});await loadData(true);}
     else if(f.id==='ticket-form'){const{data:tk,error}=await supabase.from('support_tickets').insert({user_id:state.user.id,subject:d.subject.trim(),category:'general',priority:'normal',status:'open'}).select().single();if(error)throw error;await supabase.from('support_messages').insert({ticket_id:tk.id,sender_id:state.user.id,body:d.body.trim(),is_staff:false,is_internal:false});closeModal();await loadData(true);await openTicketModal(tk.id);}
     else if(f.id==='sup-msg-form'){if(!d.body?.trim())return;const staff=hasPerm('manage_support');const{error}=await supabase.from('support_messages').insert({ticket_id:f.dataset.id,sender_id:state.user.id,body:d.body.trim(),is_staff:staff,is_internal:staff&&!!f.elements.is_internal?.checked});if(error)throw error;f.reset();if(f.dataset.banned==='1')await loadBanChat(f.dataset.id);else await refreshTicketChat(f.dataset.id);}
-    else if(f.id==='admin-user-form'){const isSelf=f.dataset.id===state.user.id;const perms={};if(!f.elements.reset_perms?.checked){PERM_DEFS.forEach(([k])=>{const v=f.elements[`perm_${k}`]?.value;if(v==='true')perms[k]=true;else if(v==='false')perms[k]=false;});}const toIso=v=>v&&!Number.isNaN(new Date(v).getTime())?new Date(v).toISOString():null;const{error}=await supabase.rpc('admin_update_user',{p_user_id:f.dataset.id,p_role:d.role,p_permissions:perms,p_is_banned:!isSelf&&!!f.elements.is_banned?.checked,p_banned_until:null,p_ban_reason:d.ban_reason||'',p_muted_until:toIso(d.muted_until),p_is_verified:!!f.elements.is_verified?.checked,p_max_events:Number(d.max_events)||0,p_admin_notes:'',p_handle:d.handle||null,p_chat_restricted:!isSelf&&!!f.elements.chat_restricted?.checked,p_can_use_event_chat:!!f.elements.can_use_event_chat?.checked,p_can_use_dm:!!f.elements.can_use_dm?.checked});if(error)throw error;closeModal();toast('Gespeichert','ok');await loadData(true);}
+    else if(f.id==='admin-user-form'){const isSelf=f.dataset.id===state.user.id;const perms={};if(!f.elements.reset_perms?.checked){PERM_DEFS.forEach(([k])=>{const v=f.elements[`perm_${k}`]?.value;if(v==='true')perms[k]=true;else if(v==='false')perms[k]=false;});}const toIso=v=>v&&!Number.isNaN(new Date(v).getTime())?new Date(v).toISOString():null;const{error}=await supabase.rpc('admin_update_user',{p_user_id:f.dataset.id,p_role:d.role,p_permissions:perms,p_is_banned:!isSelf&&!!f.elements.is_banned?.checked,p_banned_until:toIso(d.banned_until),p_ban_reason:d.ban_reason||'',p_muted_until:toIso(d.muted_until),p_is_verified:!!f.elements.is_verified?.checked,p_max_events:Number(d.max_events)||0,p_admin_notes:d.admin_notes||'',p_handle:d.handle||null,p_chat_restricted:!isSelf&&!!f.elements.chat_restricted?.checked,p_can_use_event_chat:!!f.elements.can_use_event_chat?.checked,p_can_use_dm:!!f.elements.can_use_dm?.checked});if(error)throw error;closeModal();toast('Gespeichert','ok');await loadData(true);}
     else if(f.id==='role-form'){const slug=(d.slug||'').trim().toLowerCase().replace(/[^a-z0-9_]/g,'');const perms={};PERM_DEFS.forEach(([k])=>{if(f.elements[`rp_${k}`]?.checked)perms[k]=true;});await supabase.from('custom_roles').upsert({slug,label:d.label.trim(),rank:Number(d.rank)||0,permissions:perms});closeModal();await loadData(true);}
   }catch(err){toast(fmtErr(err),'err');}
 });
