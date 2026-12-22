@@ -185,3 +185,79 @@ body.ultra-frame .avatar{
 .org-comment-box{padding:.55rem .72rem;border-radius:9px;background:var(--surface);border-left:3px solid var(--acc);font-size:.82rem}
 .org-comment-box.rejected{border-left-color:var(--err)}
 .org-comment-box.approved{border-left-color:var(--ok)}
+/* --- V15: Animierte 60-Minuten-Start-Box --- */
+.soon-stack{display:flex;flex-direction:column;gap:.75rem;margin-bottom:1.05rem}
+.soon-card{
+  position:relative;border-radius:1.25rem;overflow:hidden;cursor:pointer;color:#fff;
+  background:linear-gradient(135deg,#0f172a 0%,var(--acc) 55%,var(--acc-2) 100%);
+  border:2px solid rgba(255,255,255,.22);
+  box-shadow:0 0 0 3px var(--glow),var(--sh2);
+  animation:soonIn .42s cubic-bezier(.22,1,.36,1),soonGlow 2.8s ease-in-out infinite;
+  transition:transform .2s ease,box-shadow .2s ease;
+}
+.soon-card:hover{transform:translateY(-2px);box-shadow:0 0 0 5px var(--glow),var(--sh2)}
+.soon-card.is-ultra{
+  background:linear-gradient(135deg,#0f172a 0%,#92400e 48%,#be185d 100%);
+  border-color:#f59e0b;
+  box-shadow:0 0 0 3px rgba(245,158,11,.28),0 18px 46px rgba(236,72,153,.35);
+}
+.soon-bg{
+  position:absolute;inset:-8px;background-size:cover;background-position:center;opacity:.28;
+  animation:soonDrift 14s ease-in-out infinite alternate;pointer-events:none;
+}
+.soon-card::before{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(110deg,rgba(9,11,16,.88) 0%,rgba(9,11,16,.62) 55%,rgba(9,11,16,.42) 100%);
+  pointer-events:none;
+}
+.soon-shimmer{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 25%,rgba(255,255,255,.2) 50%,transparent 75%);
+  background-size:240% 100%;animation:soonSweep 3.4s linear infinite;
+}
+.soon-inner{
+  position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;
+  gap:.9rem;flex-wrap:wrap;padding:1.05rem 1.2rem;
+}
+.soon-left{display:flex;flex-direction:column;gap:.3rem;min-width:210px;flex:1}
+.soon-badge{
+  display:inline-flex;align-items:center;gap:.4rem;font-size:.66rem;font-weight:900;
+  letter-spacing:.08em;padding:.24rem .62rem;border-radius:999px;
+  background:rgba(239,68,68,.92);color:#fff;box-shadow:0 0 18px rgba(239,68,68,.55);
+}
+.soon-pulse{
+  position:relative;width:8px;height:8px;border-radius:999px;background:#fff;display:inline-block;
+}
+.soon-pulse::after{
+  content:"";position:absolute;inset:-4px;border-radius:999px;
+  border:2px solid rgba(255,255,255,.85);animation:soonRadar 1.5s ease-out infinite;
+}
+.soon-meta{font-size:.73rem;opacity:.85;font-weight:650}
+.soon-title{margin:0;font-size:clamp(1.08rem,2.4vw,1.35rem);letter-spacing:-.02em;line-height:1.2}
+.soon-sub{display:flex;align-items:center;gap:.35rem;font-size:.78rem;opacity:.88}
+.soon-right{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.soon-clock-wrap{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:104px;padding:.45rem .8rem;border-radius:14px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.soon-clock-label{font-size:.58rem;font-weight:800;letter-spacing:.12em;opacity:.75}
+.soon-clock{
+  font-size:1.55rem;font-weight:900;letter-spacing:.03em;line-height:1.05;
+  font-variant-numeric:tabular-nums;
+}
+.soon-progress{position:relative;z-index:1;height:4px;background:rgba(255,255,255,.16);overflow:hidden}
+.soon-progress>span{
+  display:block;height:100%;
+  background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444);
+  transition:width .95s linear;
+}
+@keyframes soonIn{from{opacity:0;transform:translateY(-10px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes soonGlow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.06)}}
+@keyframes soonRadar{0%{transform:scale(.6);opacity:.95}100%{transform:scale(2.1);opacity:0}}
+@keyframes soonSweep{0%{background-position:220% 0}100%{background-position:-220% 0}}
+@keyframes soonDrift{from{transform:scale(1)}to{transform:scale(1.07) translateX(-1.5%)}}
+@media(prefers-reduced-motion:reduce){
+  .soon-card,.soon-bg,.soon-shimmer,.soon-pulse::after{animation:none!important}
+}
