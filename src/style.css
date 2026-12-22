@@ -261,3 +261,89 @@ body.ultra-frame .avatar{
 @media(prefers-reduced-motion:reduce){
   .soon-card,.soon-bg,.soon-shimmer,.soon-pulse::after{animation:none!important}
 }
+/* --- V15 Logo-Theme (Midnight Navy + Electric Blue + Magenta + Solar Gold) --- */
+:root{
+  --bg:#f4f5fb;--surface:#ffffff;--surface-2:#eceefb;--surface-3:#e0e3f7;
+  --ink:#0b0e24;--muted:#5c6282;--line:rgba(11,14,36,.1);
+  --acc:#434dff;--acc-2:#ec238d;--acc-3:#ffb020;
+  --glow:rgba(67,77,255,.26);--glow-pink:rgba(236,35,141,.28);
+  --grad-brand:linear-gradient(135deg,#253dff 0%,#8b3dff 42%,#ef238c 76%,#ffb020 100%);
+  --grad-cta:linear-gradient(135deg,#3b4dff 0%,#ef238c 68%,#ff9d2e 100%);
+  --ok:#0d9468;--warn:#f59e0b;--err:#e11d48;--r:18px;
+  --sh1:0 4px 16px rgba(11,14,36,.06);--sh2:0 18px 44px rgba(18,22,68,.16);
+}
+body.dark{
+  --bg:#060816;--surface:#0e1229;--surface-2:#151a38;--surface-3:#1e244c;
+  --ink:#f7f8ff;--muted:#9aa2c9;--line:rgba(130,145,255,.16);
+  --sh1:0 6px 20px rgba(0,0,0,.45);--sh2:0 22px 54px rgba(0,0,0,.68);
+}
+body.dark::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:
+    radial-gradient(circle at 8% 92%,rgba(37,61,255,.28),transparent 42%),
+    radial-gradient(circle at 92% 6%,rgba(239,35,140,.22),transparent 38%),
+    radial-gradient(circle at 75% 18%,rgba(255,176,32,.08),transparent 28%);
+}
+header#topbar{background:rgba(244,245,251,.84);border-bottom:1px solid var(--line)}
+body.dark header#topbar{background:rgba(6,8,22,.82)}
+.brand{
+  background:linear-gradient(135deg,var(--ink) 25%,var(--acc) 70%,var(--acc-2) 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+body.dark .brand{
+  background:linear-gradient(135deg,#fff 28%,#8e98ff 65%,#ff6db8 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.logo,.logo-img{box-shadow:0 6px 18px var(--glow),0 0 0 1px rgba(239,35,140,.25)}
+.nav-btn.active{background:var(--grad-cta);color:#fff;box-shadow:0 6px 16px var(--glow-pink)}
+.btn-acc{background:var(--grad-cta);color:#fff;box-shadow:0 8px 20px var(--glow-pink)}
+.btn-acc:hover{filter:brightness(1.07)}
+.bento-hero{
+  background:
+    radial-gradient(circle at 90% 10%,rgba(255,176,32,.35),transparent 35%),
+    radial-gradient(circle at 12% 90%,rgba(37,61,255,.65),transparent 48%),
+    linear-gradient(135deg,#07091e 0%,#1f256d 55%,#7c1d6f 100%);
+  border:1px solid rgba(130,145,255,.28);
+}
+.bento-hero.hero-ultra{
+  border:2px solid #ffb020;
+  box-shadow:0 0 0 3px rgba(255,176,32,.2),0 22px 55px rgba(239,35,140,.32);
+}
+.wallet-card{
+  background:
+    radial-gradient(circle at 92% 8%,rgba(239,35,140,.42),transparent 42%),
+    radial-gradient(circle at 10% 95%,rgba(67,77,255,.45),transparent 46%),
+    linear-gradient(135deg,#07091c 0%,#151b4d 60%,#2c1654 100%);
+  border:1px solid rgba(139,148,255,.25);
+}
+.tag-ultra{background:linear-gradient(135deg,#ef238c 0%,#ff9d2e 100%);color:#fff;box-shadow:0 4px 14px rgba(239,35,140,.4)}
+.tag-verified{background:linear-gradient(135deg,#3b4dff,#6b72ff);color:#fff}
+.event-card:hover{border-color:var(--acc-2);box-shadow:0 16px 38px rgba(67,77,255,.2)}
+.event-ultra{border:2px solid #ffb020;box-shadow:0 0 0 3px rgba(255,176,32,.18),0 18px 42px rgba(239,35,140,.28)}
+.event-verified{border:1.5px solid #6b72ff;box-shadow:0 10px 26px rgba(67,77,255,.18)}
+.admin-spotlight.v-accent{
+  background:linear-gradient(135deg,rgba(67,77,255,.1),rgba(239,35,140,.1),rgba(255,176,32,.08));
+  border-color:var(--acc-2);
+}
+.plan-card.ultra-plan{
+  border:2px solid #ef238c;
+  background:linear-gradient(135deg,rgba(67,77,255,.07),rgba(239,35,140,.09),rgba(255,176,32,.07));
+  box-shadow:0 14px 36px rgba(239,35,140,.22);
+}
+body.ultra-frame .avatar{box-shadow:0 0 0 3px #ffb020,0 0 0 6px #ef238c,0 8px 30px rgba(239,35,140,.5)}
+.avatar{background:var(--grad-cta)}
+.board-card{
+  background:linear-gradient(135deg,#07091e,#1a1f52);
+  border:1px solid rgba(239,35,140,.55);
+}
+.board-timer>span{background:linear-gradient(90deg,#3b4dff,#ef238c,#ffb020)}
+.soon-card{
+  background:
+    radial-gradient(circle at 92% 14%,rgba(255,176,32,.42),transparent 36%),
+    radial-gradient(circle at 8% 92%,rgba(37,61,255,.68),transparent 48%),
+    linear-gradient(135deg,#07091e 0%,#1f256d 52%,#9e1d6e 100%);
+  border:2px solid rgba(239,35,140,.75);
+  box-shadow:0 0 0 3px rgba(67,77,255,.22),0 20px 48px rgba(239,35,140,.32);
+}
+.soon-badge{background:linear-gradient(135deg,#ef238c,#ff9d2e);box-shadow:0 0 18px rgba(239,35,140,.6)}
+.soon-progress>span{background:linear-gradient(90deg,#3b4dff,#ef238c,#ffb020)}
