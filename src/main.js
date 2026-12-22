@@ -550,32 +550,58 @@ function openEventEditor(ev=null){
   const catOptions=[...new Set([...CATS.slice(2),...(ev?.category&&ev.category!=='Alle'?[ev.category]:[])])];
   openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${ev?'Event bearbeiten':'Neues Event'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
     <form id="ev-form" class="stack" novalidate><input type="hidden" name="id" value="${esc(ev?.id||'')}">
-      <input class="input" name="title" placeholder="Titel (min. 3 Zeichen)" value="${esc(ev?.title||'')}">
-      <div class="row wrap-row">${PRESETS.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-preset="${esc(p.url)}">${esc(p.l)}</button>`).join('')}</div>
-      <input class="input" name="image_url" placeholder="Cover URL (optional)" value="${esc(ev?.image_url||'')}">
-      <textarea class="input" name="description" rows="2" placeholder="Beschreibung">${esc(ev?.description||'')}</textarea>
-      <div class="grid-2"><select name="category">${catOptions.map(c=>`<option ${(ev?.category||'Tech')===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select name="status"><option value="${canPub?'published':'pending_review'}" ${(!ev||ev.status==='published'||ev.status==='pending_review')?'selected':''}>${canPub?'Veröffentlicht':'Zur Freigabe einreichen'}</option><option value="draft" ${ev?.status==='draft'?'selected':''}>Entwurf</option><option value="paused" ${ev?.status==='paused'?'selected':''}>Pausiert</option><option value="cancelled" ${ev?.status==='cancelled'?'selected':''}>Abgesagt</option></select></div>
-      <div class="grid-2"><select name="event_format"><option value="in_person" ${(ev?.event_format||'in_person')==='in_person'?'selected':''}>Format: Präsenz</option><option value="online" ${ev?.event_format==='online'?'selected':''}>Format: Online</option><option value="hybrid" ${ev?.event_format==='hybrid'?'selected':''}>Format: Hybrid</option></select><input class="input" name="city" placeholder="Stadt" value="${esc(ev?.city||'')}"></div>
-      <input class="input" name="online_url" placeholder="Online-Link (nur für bestätigte Gäste)" value="${esc(ev?.online_url||'')}">
-      <div class="grid-2"><input class="input" name="location" placeholder="Ort / Adresse" value="${esc(ev?.location||'')}"><label class="xs muted">Start<input class="input" name="startsAt" type="datetime-local" value="${dt}"></label></div>
-      <div class="grid-2"><label class="xs muted">Ende (opt.)<input class="input" name="endsAt" type="datetime-local" value="${toLocalInput(ev?.ends_at)}"></label><label class="xs muted">Einlass ab (opt.)<input class="input" name="doorsOpenAt" type="datetime-local" value="${toLocalInput(ev?.doors_open_at)}"></label></div>
-      <div class="grid-2"><label class="xs muted">Verkaufsende (opt.)<input class="input" name="salesEndAt" type="datetime-local" value="${toLocalInput(ev?.sales_end_at)}"></label><input class="input" name="capacity" type="number" min="1" value="${ev?.capacity||50}"></div>
-      <div class="grid-2"><input class="input" name="price" placeholder="Preis EUR" value="${ev?(ev.price_cents/100).toFixed(2).replace('.',','):'0'}"><input class="input" name="min_age" type="number" min="0" max="99" placeholder="Mindestalter" value="${ev?.min_age??0}"></div>
-      <div class="grid-2"><input class="input" name="dresscode" placeholder="Dresscode (opt.)" value="${esc(ev?.dresscode||'')}"><input class="input" name="tags" placeholder="Tags (Komma-getrennt)" value="${esc(tagsStr)}"></div>
-      <textarea class="input" name="rules_text" rows="2" placeholder="Regeln & Hinweise (opt.)">${esc(ev?.rules_text||'')}</textarea>
-      <textarea class="input" name="refund_policy" rows="2" placeholder="Stornohinweis (opt.)">${esc(ev?.refund_policy||'')}</textarea>
-      <div class="card pad stack" style="background:var(--surface-2)"><div class="xs muted"><strong>Rabattcodes</strong></div><input type="hidden" name="promos" id="promo-hidden" value="${esc(promos)}"><div id="promo-chips" class="row wrap-row"></div><div class="row wrap-row"><input class="input" id="promo-new-code" placeholder="z.B. SOMMER20" style="flex:1;min-width:110px;text-transform:uppercase"><input class="input" id="promo-new-pct" type="number" min="1" max="100" value="20" style="width:78px"><button class="btn btn-ghost btn-sm" type="button" data-action="promo-rand">Zufall</button><button class="btn btn-acc btn-sm" type="button" data-action="promo-add">+ Code</button></div></div>
-      <textarea class="input" name="tiers" rows="2" placeholder="Ticket-Tiers (Name|PreisEUR je Zeile)">${esc(tiers)}</textarea>
-      <textarea class="input" name="agenda" rows="2" placeholder="Agenda (Zeit|Titel|Speaker je Zeile)">${esc(agenda)}</textarea>
-      <textarea class="input" name="faq" rows="2" placeholder="FAQ (Frage|Antwort je Zeile)">${esc(faq)}</textarea>
-      <div class="row wrap-row">${isAdminRole()?`<label class="toggle"><input type="checkbox" name="is_ultra" ${ev?.is_ultra?'checked':''}> <strong>ULTRA EVENT</strong></label>`:''}<label class="toggle"><input type="checkbox" name="allow_membership_discount" ${ev?.allow_membership_discount!==false?'checked':''}> Membership-Rabatt</label><label class="toggle"><input type="checkbox" name="is_paywall" ${ev?.is_paywall?'checked':''}> Paywall</label><label class="toggle"><input type="checkbox" name="chat_enabled" ${ev?.chat_enabled!==false?'checked':''}> Chat</label><label class="toggle"><input type="checkbox" name="comments_enabled" ${ev?.comments_enabled!==false?'checked':''}> Reviews</label><label class="toggle"><input type="checkbox" name="require_approval" ${ev?.require_approval?'checked':''}> Genehmigung</label><label class="toggle"><input type="checkbox" name="is_accessible" ${ev?.is_accessible?'checked':''}> Barrierefrei</label><label class="toggle"><input type="checkbox" name="has_parking" ${ev?.has_parking?'checked':''}> Parkplätze</label><label class="toggle"><input type="checkbox" name="has_wifi" ${ev?.has_wifi?'checked':''}> WLAN</label>${hasPerm('feature_events')||isAdminRole()?`<label class="toggle"><input type="checkbox" name="is_featured" ${ev?.is_featured?'checked':''}> Highlight</label>`:''}</div>
-      <select name="required_membership">${state.plans.map(pl=>`<option value="${pl.slug}" ${(ev?.required_membership||'free')===pl.slug?'selected':''}>Paywall-Plan: ${esc(pl.name)}</option>`).join('')}</select>
+      <label class="xs muted">Event-Titel (Pflicht, min. 3 Zeichen)<input class="input" name="title" placeholder="z.B. Summer Rooftop Party" value="${esc(ev?.title||'')}"></label>
+      <div class="stack" style="gap:.35rem">
+        <span class="xs muted">Cover-Vorlage wählen</span>
+        <div class="row wrap-row">${PRESETS.map(p=>`<button type="button" class="btn btn-ghost btn-sm" data-preset="${esc(p.url)}">${esc(p.l)}</button>`).join('')}</div>
+      </div>
+      <label class="xs muted">Cover-Bild URL (optional)<input class="input" name="image_url" placeholder="https://..." value="${esc(ev?.image_url||'')}"></label>
+      <label class="xs muted">Beschreibung<textarea class="input" name="description" rows="2" placeholder="Worum geht es beim Event?">${esc(ev?.description||'')}</textarea></label>
+      <div class="grid-2">
+        <label class="xs muted">Kategorie<select name="category">${catOptions.map(c=>`<option ${(ev?.category||'Tech')===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+        <label class="xs muted">Status<select name="status"><option value="${canPub?'published':'pending_review'}" ${(!ev||ev.status==='published'||ev.status==='pending_review')?'selected':''}>${canPub?'Veröffentlicht':'Zur Freigabe einreichen'}</option><option value="draft" ${ev?.status==='draft'?'selected':''}>Entwurf</option><option value="paused" ${ev?.status==='paused'?'selected':''}>Pausiert</option><option value="cancelled" ${ev?.status==='cancelled'?'selected':''}>Abgesagt</option></select></label>
+      </div>
+      <div class="grid-2">
+        <label class="xs muted">Event-Format<select name="event_format"><option value="in_person" ${(ev?.event_format||'in_person')==='in_person'?'selected':''}>Präsenz</option><option value="online" ${ev?.event_format==='online'?'selected':''}>Online</option><option value="hybrid" ${ev?.event_format==='hybrid'?'selected':''}>Hybrid</option></select></label>
+        <label class="xs muted">Stadt (optional)<input class="input" name="city" placeholder="z.B. Berlin" value="${esc(ev?.city||'')}"></label>
+      </div>
+      <label class="xs muted">Online-Stream / Meeting-Link (optional, nur für bestätigte Gäste sichtbar)<input class="input" name="online_url" placeholder="https://..." value="${esc(ev?.online_url||'')}"></label>
+      <div class="grid-2">
+        <label class="xs muted">Ort / Adresse (Pflicht)<input class="input" name="location" placeholder="Straße, Location oder Online" value="${esc(ev?.location||'')}"></label>
+        <label class="xs muted">Startdatum &amp; Uhrzeit (Pflicht)<input class="input" name="startsAt" type="datetime-local" value="${dt}"></label>
+      </div>
+      <div class="grid-2">
+        <label class="xs muted">Enddatum &amp; Uhrzeit (optional)<input class="input" name="endsAt" type="datetime-local" value="${toLocalInput(ev?.ends_at)}"></label>
+        <label class="xs muted">Einlass ab (optional)<input class="input" name="doorsOpenAt" type="datetime-local" value="${toLocalInput(ev?.doors_open_at)}"></label>
+      </div>
+      <div class="grid-2">
+        <label class="xs muted">Verkaufsende (optional)<input class="input" name="salesEndAt" type="datetime-local" value="${toLocalInput(ev?.sales_end_at)}"></label>
+        <label class="xs muted">Kapazität / max. Plätze<input class="input" name="capacity" type="number" min="1" value="${ev?.capacity||50}"></label>
+      </div>
+      <div class="grid-2">
+        <label class="xs muted">Basis-Ticketpreis in EUR (0 = Kostenlos)<input class="input" name="price" placeholder="0,00" value="${ev?(ev.price_cents/100).toFixed(2).replace('.',','):'0'}"></label>
+        <label class="xs muted">Mindestalter (0 = alle Altersgruppen)<input class="input" name="min_age" type="number" min="0" max="99" value="${ev?.min_age??0}"></label>
+      </div>
+      <div class="grid-2">
+        <label class="xs muted">Dresscode (optional)<input class="input" name="dresscode" placeholder="z.B. Casual, Elegant" value="${esc(ev?.dresscode||'')}"></label>
+        <label class="xs muted">Tags (optional, Komma-getrennt)<input class="input" name="tags" placeholder="z.B. Live, DJ, Outdoor" value="${esc(tagsStr)}"></label>
+      </div>
+      <label class="xs muted">Regeln &amp; Hinweise (optional)<textarea class="input" name="rules_text" rows="2" placeholder="z.B. Kein Einlass mit Rucksäcken">${esc(ev?.rules_text||'')}</textarea></label>
+      <label class="xs muted">Storno- &amp; Erstattungshinweis (optional)<textarea class="input" name="refund_policy" rows="2" placeholder="z.B. Kostenlos stornierbar bis 4 Std. vor Start">${esc(ev?.refund_policy||'')}</textarea></label>
+      <div class="card pad stack" style="background:var(--surface-2)"><div class="xs muted"><strong>Rabattcodes</strong> (Code + Prozent)</div><input type="hidden" name="promos" id="promo-hidden" value="${esc(promos)}"><div id="promo-chips" class="row wrap-row"></div><div class="row wrap-row"><input class="input" id="promo-new-code" placeholder="z.B. SOMMER20" style="flex:1;min-width:110px;text-transform:uppercase"><input class="input" id="promo-new-pct" type="number" min="1" max="100" value="20" style="width:78px" title="Rabatt in Prozent"><button class="btn btn-ghost btn-sm" type="button" data-action="promo-rand">Zufall</button><button class="btn btn-acc btn-sm" type="button" data-action="promo-add">+ Code</button></div></div>
+      <label class="xs muted">Ticket-Tiers / Kategorien (optional, eine Zeile: Name|PreisEUR)<textarea class="input" name="tiers" rows="2" placeholder="Standard|19,90&#10;VIP|49,00">${esc(tiers)}</textarea></label>
+      <label class="xs muted">Agenda / Zeitplan (optional, eine Zeile: Zeit|Titel|Speaker)<textarea class="input" name="agenda" rows="2" placeholder="19:00|Einlass|Team&#10;20:00|Start|DJ Max">${esc(agenda)}</textarea></label>
+      <label class="xs muted">FAQ (optional, eine Zeile: Frage|Antwort)<textarea class="input" name="faq" rows="2" placeholder="Gibt es Essen?|Ja, vor Ort.">${esc(faq)}</textarea></label>
+      <div class="stack" style="gap:.35rem">
+        <span class="xs muted">Optionen &amp; Ausstattung</span>
+        <div class="row wrap-row">${isAdminRole()?`<label class="toggle"><input type="checkbox" name="is_ultra" ${ev?.is_ultra?'checked':''}> <strong>ULTRA EVENT</strong></label>`:''}<label class="toggle"><input type="checkbox" name="allow_membership_discount" ${ev?.allow_membership_discount!==false?'checked':''}> Membership-Rabatt</label><label class="toggle"><input type="checkbox" name="is_paywall" ${ev?.is_paywall?'checked':''}> Paywall</label><label class="toggle"><input type="checkbox" name="chat_enabled" ${ev?.chat_enabled!==false?'checked':''}> Chat</label><label class="toggle"><input type="checkbox" name="comments_enabled" ${ev?.comments_enabled!==false?'checked':''}> Reviews</label><label class="toggle"><input type="checkbox" name="require_approval" ${ev?.require_approval?'checked':''}> Genehmigung</label><label class="toggle"><input type="checkbox" name="is_accessible" ${ev?.is_accessible?'checked':''}> Barrierefrei</label><label class="toggle"><input type="checkbox" name="has_parking" ${ev?.has_parking?'checked':''}> Parkplätze</label><label class="toggle"><input type="checkbox" name="has_wifi" ${ev?.has_wifi?'checked':''}> WLAN</label>${hasPerm('feature_events')||isAdminRole()?`<label class="toggle"><input type="checkbox" name="is_featured" ${ev?.is_featured?'checked':''}> Highlight</label>`:''}</div>
+      </div>
+      <label class="xs muted">Erforderliches Membership (nur aktiv, wenn Paywall an ist)<select name="required_membership">${state.plans.map(pl=>`<option value="${pl.slug}" ${(ev?.required_membership||'free')===pl.slug?'selected':''}>${esc(pl.name)}</option>`).join('')}</select></label>
       <div id="ev-err" class="alert alert-err hidden"></div>
       <button id="ev-save-btn" class="btn btn-acc" type="button" data-action="save-event">${ic('check',14)} Speichern</button>
     </form>`);
   renderPromoChips();
 }
-
 async function saveEventForm(){
   if(state.saving)return;const f=document.getElementById('ev-form');if(!f)return;
   const btn=document.getElementById('ev-save-btn'),d=Object.fromEntries(new FormData(f).entries());
@@ -587,12 +613,12 @@ async function saveEventForm(){
   const pL=t=>String(t||'').split('\n').map(l=>l.trim()).filter(Boolean);
   const payload={
     title:d.title.trim(),description:d.description||'',category:d.category,status:d.status,
-    event_format:d.event_format||'in_person',city:(d.city||'').trim()||null,online_url:safeUrl(d.online_url)||null,
+    event_format:d.event_format||'in_person',city:(d.city||'').trim(),online_url:safeUrl(d.online_url)||'',
     location:d.location.trim(),starts_at:dtObj.toISOString(),ends_at:toIso(d.endsAt),doors_open_at:toIso(d.doorsOpenAt),sales_end_at:toIso(d.salesEndAt),
-    min_age:Math.min(99,Math.max(0,Number(d.min_age)||0)),dresscode:(d.dresscode||'').trim()||null,rules_text:(d.rules_text||'').trim()||null,refund_policy:(d.refund_policy||'').trim()||null,
+    min_age:Math.min(99,Math.max(0,Number(d.min_age)||0)),dresscode:(d.dresscode||'').trim(),rules_text:(d.rules_text||'').trim(),refund_policy:(d.refund_policy||'').trim(),
     tags:String(d.tags||'').split(',').map(x=>x.trim()).filter(Boolean).slice(0,12),
     is_accessible:!!f.elements.is_accessible?.checked,has_parking:!!f.elements.has_parking?.checked,has_wifi:!!f.elements.has_wifi?.checked,
-    capacity:Math.max(1,Number(d.capacity)||50),price_cents:Math.max(0,Math.round(parseEuro(d.price)*100)),image_url:safeUrl(d.image_url)||null,
+    capacity:Math.max(1,Number(d.capacity)||50),price_cents:Math.max(0,Math.round(parseEuro(d.price)*100)),image_url:safeUrl(d.image_url)||'',
     ticket_tiers:pL(d.tiers).map(l=>{const[n,p]=l.split('|');return{name:(n||'Standard').trim(),price_cents:Math.max(0,Math.round(parseEuro(p)*100))};}),
     promo_codes:pL(d.promos).map(l=>{const[c,pct]=l.split('|');return{code:(c||'').trim().toUpperCase(),percent:Number(pct)||0};}).filter(x=>x.code),
     agenda:pL(d.agenda).map(l=>{const[t,ti,sp]=l.split('|');return{time:(t||'').trim(),title:(ti||'').trim(),speaker:(sp||'').trim()};}).filter(x=>x.title),
