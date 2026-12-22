@@ -3,10 +3,7 @@
   "appName": "EventApp",
   "webDir": "dist",
   "server": {
-    "androidScheme": "https"
+    "url": "https://controlytcoments-arch.github.io/eventapp/",
+    "cleartext": false
   }
-}
-"server": {
-  "url": "https://controlytcoments-arch.github.io/eventapp/",
-  "cleartext": false
 }
