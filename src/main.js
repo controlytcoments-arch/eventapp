@@ -77,10 +77,13 @@ function syncSoonCountdowns(){
   const root=document.getElementById('soon-root');
   if(!root||state.view!=='events'){stopSoonTicker();return;}
   const now=Date.now();let alive=0;
-  root.querySelectorAll('.soon-card[data-starts]').forEach(card=>{
-    const diff=new Date(card.dataset.starts).getTime()-now;
+  root.querySelectorAll('.soon-card[data-id]').forEach(card=>{
+    const ev=state.events.find(x=>x.id===card.dataset.id);
+    if(!ev||ev.status!=='published'){card.remove();return;}
+    const diff=new Date(ev.starts_at).getTime()-now;
     if(Number.isNaN(diff)||diff<=0||diff>SOON_WINDOW_MS){card.remove();return;}
     alive++;
+    card.dataset.starts=ev.starts_at;
     const clk=card.querySelector('.soon-clock'),bar=card.querySelector('.soon-progress>span');
     if(clk)clk.textContent=fmtMMSS(diff);
     if(bar)bar.style.width=`${Math.max(0,Math.min(100,(1-diff/SOON_WINDOW_MS)*100)).toFixed(1)}%`;
@@ -285,7 +288,7 @@ async function loadData(silent=false){
       supabase.from('app_news_likes').select('*').then(r=>r.error?{data:[]}:r),
     ]);
     if(seq!==state.loadSeq)return;
-    state.user=user;state.events=evR.data||[];
+    state.user=user;state.events=evR.data||[];if(state.view==='events')syncSoonCountdowns();
     state.counts=Object.fromEntries((cntR.data||[]).map(c=>[c.event_id,c]));
     state.ratings=Object.fromEntries((ratR.data||[]).map(r=>[r.event_id,r]));
     state.pp=Object.fromEntries((ppR.data||[]).map(p=>[p.id,p]));
