@@ -231,7 +231,7 @@ let rtCh=null,rtTm=null;
 const sched=()=>{clearTimeout(rtTm);rtTm=setTimeout(()=>loadData(true),180);};
 function initRT(){
   if(rtCh)return;
-  rtCh=supabase.channel('ea-v17-live')
+  rtCh=supabase.channel('ea-v18-live')
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'live_board_entries'},p=>showLiveBoard(p.new))
     .on('postgres_changes',{event:'*',schema:'public',table:'support_messages'},()=>{const ap=state.myTickets.find(t=>t.category==='appeal'&&t.status!=='closed');if(isBannedNow()&&ap)loadBanChat(ap.id);if(state.openTicketId)refreshTicketChat(state.openTicketId);sched();})
     .on('postgres_changes',{event:'*',schema:'public',table:'dm_messages'},()=>{if(state.openDmId)refreshDmChat(state.openDmId);})
@@ -477,8 +477,38 @@ function openNewsModal(newsId){
   openModal(`${u?`<div class="news-cover" style="background-image:url('${esc(u)}');border-radius:12px;margin-bottom:.75rem"><div class="row between" style="width:100%"><span class="tag">${esc(n.category)}</span><button class="btn btn-sm" style="background:rgba(255,255,255,.9);color:#111;border-radius:999px;min-height:30px;padding:0 .5rem" type="button" data-close="1">${ic('x',14)}</button></div></div>`:`<div class="row between" style="margin-bottom:.6rem"><div class="row wrap-row"><span class="tag tag-soft">${esc(n.category)}</span>${n.version_tag?`<span class="version-pill">${esc(n.version_tag)}</span>`:''}</div><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>`}<div class="stack"><div><h2 style="margin:0 0 .25rem">${esc(n.title)}</h2><div class="xs muted">${esc(author?.display_name||'Admin-Team')} · ${fmtDate(n.created_at)}</div></div>${n.summary?`<div class="small" style="font-weight:700">${esc(n.summary)}</div>`:''}<div class="small" style="white-space:pre-line;line-height:1.55">${esc(n.body)}</div><div class="row between wrap-row" style="border-top:1px solid var(--line);padding-top:.65rem"><button class="btn btn-ghost btn-sm" type="button" data-action="like-news" data-id="${n.id}" style="${lk?'color:#ef238c':''}">${ic('heart',13,lk?'currentColor':'none')} ${likes.length} Gefällt mir</button>${canManageNews()?`<button class="btn btn-primary btn-sm" type="button" data-action="edit-news" data-id="${n.id}">${ic('edit',12)} Bearbeiten</button>`:''}</div></div>`);
 }
 function openNewsEditor(n=null){
-  openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${n?'News bearbeiten':'Neue News / Update posten'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div><form id="news-form" class="stack" novalidate><input type="hidden" name="id" value="${esc(n?.id||'')}"><label class="xs muted">Überschrift<input class="input" name="title" placeholder="z.B. Update V17 ist live!" value="${esc(n?.title||'')}"></label><div class="grid-2"><label class="xs muted">Kategorie<select name="category">${NEWS_CATS.slice(1).map(c=>`<option ${(n?.category||'Update')===c?'selected':''}>${c}</option>`).join('')}</select></label><label class="xs muted">Version (opt.)<input class="input" name="version_tag" placeholder="V17.0" value="${esc(n?.version_tag||'')}"></label></div><label class="xs muted">Cover-URL (opt.)<input class="input" name="image_url" placeholder="https://..." value="${esc(n?.image_url||'')}"></label><label class="xs muted">Kurzbeschreibung<input class="input" name="summary" value="${esc(n?.summary||'')}"></label><label class="xs muted">Volltext / Changelog<textarea class="input" name="body" rows="6">${esc(n?.body||'')}</textarea></label><div class="row wrap-row"><label class="toggle"><input type="checkbox" name="is_published" ${!n||n.is_published?'checked':''}> Veröffentlichen</label><label class="toggle"><input type="checkbox" name="is_pinned" ${n?.is_pinned?'checked':''}> Anpinnen &amp; Spotlight</label></div><button class="btn btn-acc" type="submit">${ic('check',14)} Speichern</button></form>`);
+  openModal(`<div class="row between" style="margin-bottom:.7rem"><h3 style="margin:0">${n?'News bearbeiten':'Neue News / Update posten'}</h3><button class="btn btn-ghost btn-sm" type="button" data-close="1">${ic('x',14)}</button></div>
+    <form id="news-form" class="stack" novalidate>
+      <input type="hidden" name="id" value="${esc(n?.id||'')}">
+      <label class="xs muted">Überschrift (Pflicht)<input class="input" name="title" placeholder="z.B. Update V18 ist live!" value="${esc(n?.title||'')}"></label>
+      <div class="grid-2"><label class="xs muted">Kategorie<select name="category">${NEWS_CATS.slice(1).map(c=>`<option ${(n?.category||'Update')===c?'selected':''}>${c}</option>`).join('')}</select></label><label class="xs muted">Version (optional)<input class="input" name="version_tag" placeholder="V18.0" value="${esc(n?.version_tag||'')}"></label></div>
+      <label class="xs muted">Cover-URL (optional)<input class="input" name="image_url" placeholder="https://..." value="${esc(n?.image_url||'')}"></label>
+      <label class="xs muted">Kurzbeschreibung (optional)<input class="input" name="summary" value="${esc(n?.summary||'')}"></label>
+      <label class="xs muted">Volltext / Changelog (Pflicht)<textarea class="input" name="body" rows="6">${esc(n?.body||'')}</textarea></label>
+      <div class="row wrap-row"><label class="toggle"><input type="checkbox" name="is_published" ${!n||n.is_published?'checked':''}> Veröffentlichen</label><label class="toggle"><input type="checkbox" name="is_pinned" ${n?.is_pinned?'checked':''}> Anpinnen &amp; Spotlight</label></div>
+      <div id="news-err" class="alert alert-err hidden"></div>
+      <button id="news-save-btn" class="btn btn-acc" type="button" data-action="save-news">${ic('check',14)} Speichern &amp; veröffentlichen</button>
+    </form>`);
 }
+async function saveNewsForm(){
+  if(state.saving)return;const f=document.getElementById('news-form');if(!f)return;
+  const btn=document.getElementById('news-save-btn'),d=Object.fromEntries(new FormData(f).entries());
+  const fail=m=>{showErr('news-err',m);toast(m,'err');};
+  if(!state.user)return fail('Bitte zuerst einloggen.');
+  if(!canManageNews())return fail('Keine Berechtigung zum Veröffentlichen von News.');
+  const title=(d.title||'').trim(),summary=(d.summary||'').trim(),body=(d.body||'').trim()||summary;
+  if(title.length<2)return fail('Bitte eine Überschrift eingeben (min. 2 Zeichen).');
+  if(!body)return fail('Bitte einen Text / Changelog eingeben.');
+  const payload={title,summary,body,category:d.category||'Update',version_tag:(d.version_tag||'').trim(),image_url:safeUrl(d.image_url)||'',is_published:!!f.elements.is_published?.checked,is_pinned:!!f.elements.is_pinned?.checked,updated_at:new Date().toISOString()};
+  state.saving=true;if(btn){btn.disabled=true;btn.textContent='Speichere...';}
+  try{
+    const{data,error}=d.id?await supabase.from('app_news').update(payload).eq('id',d.id).select():await supabase.from('app_news').insert({...payload,author_id:state.user.id}).select();
+    if(error)return fail(fmtErr(error));
+    if(!data?.length)return fail('Nichts gespeichert – prüfe ob V14-SQL (app_news) und deine Admin-Rechte aktiv sind.');
+    closeModal();toast(payload.is_published?'News veröffentlicht!':'News als Entwurf gespeichert','ok');await loadData(true);
+  }catch(err){fail(fmtErr(err));}finally{state.saving=false;if(btn&&document.body.contains(btn)){btn.disabled=false;btn.innerHTML=`${ic('check',14)} Speichern &amp; veröffentlichen`;}}
+}
+
 function openOrganizerApplyModal(){
   if(!state.user)return openAuthModal('login');
   const open=state.settings.organizer_applications_open!==false,pending=state.myOrgApps.find(o=>o.status==='pending'),cats=eventCatNames();
@@ -708,6 +738,8 @@ document.body.addEventListener('click',async e=>{
     else if(a==='go-support'){state.view='support';render();}
     else if(a==='go-news'){state.view='news';render();}
     else if(a==='go-top-buyers'){state.view='community';state.commTab='buyers';render();}
+    else if(a==='save-event')await saveEventForm();
+    else if(a==='save-news')await saveNewsForm();
     else if(a==='tog-cat'){const{error}=await supabase.from('event_categories').update({is_active:el.dataset.on!=='true'}).eq('id',id);if(error)throw error;await loadData(true);}
     else if(a==='del-cat'){if(!confirm('Kategorie löschen?'))return;const{error}=await supabase.from('event_categories').delete().eq('id',id);if(error)throw error;toast('Kategorie gelöscht','ok');await loadData(true);}
     else if(a==='tk-macro'){const ta=document.getElementById('sup-body-inp');if(ta){ta.value=el.dataset.txt||'';ta.focus();}}
@@ -757,7 +789,6 @@ document.body.addEventListener('click',async e=>{
     else if(a==='exp-buyers-csv'){dlFile('top-buyers.csv',['Rang;Name;Handle;Plan;Tickets;Bestellungen;AusgabenEUR',...(state.topBuyers||[]).map(b=>`${b.rank_num};"${(b.display_name||'').replace(/"/g,'""')}";${b.handle||''};${b.active_tier||'free'};${b.tickets_bought};${b.orders_count};${(Number(b.total_spent_cents||0)/100).toFixed(2)}`)].join('\n'),'text/csv');toast('Top Buyer CSV gespeichert','ok');}
     else if(a==='toggle-banners'){localStorage.setItem('ea_hide_banners',localStorage.getItem('ea_hide_banners')==='1'?'0':'1');updateChrome();renderProfile(true);}
     else if(a==='reopen-tk'){const{error}=await supabase.from('support_tickets').update({status:'open',updated_at:new Date().toISOString()}).eq('id',id);if(error)throw error;toast('Ticket wieder geöffnet','ok');await loadData(true);await openTicketModal(id);}
-    else if(a==='save-event')await saveEventForm();
     else if(a==='print')window.print();
     else if(a==='scan-qr')await openQRScanner(id);
     else if(a==='close-scan'){stopScanner();await openAttendeesModal(state.attEventId,true);}
@@ -846,7 +877,9 @@ document.body.addEventListener('click',async e=>{
 });
 
 document.body.addEventListener('submit',async e=>{
-  e.preventDefault();const f=e.target;if(f.id==='ev-form')return saveEventForm();
+  e.preventDefault();const f=e.target;
+  if(f.id==='ev-form')return saveEventForm();
+  if(f.id==='news-form')return saveNewsForm();
   const d=Object.fromEntries(new FormData(f).entries());
   try{
     if(f.id==='login-form'){const{error}=await supabase.auth.signInWithPassword({email:d.email.trim(),password:d.password});if(error)return showErr('auth-err',fmtErr(error));closeModal();await loadData(true);}
@@ -855,7 +888,6 @@ document.body.addEventListener('submit',async e=>{
     else if(f.id==='pw-recovery-form'){if(!d.password||d.password.length<8)return showErr('pw-rec-err','Min. 8 Zeichen.');if(d.password!==d.password2)return showErr('pw-rec-err','Passwörter stimmen nicht überein.');const{error}=await supabase.auth.updateUser({password:d.password});if(error)return showErr('pw-rec-err',fmtErr(error));closeModal();toast('Neues Passwort gespeichert!','ok');}
     else if(f.id==='cat-form'){const name=(d.name||'').trim();if(name.length<2)throw new Error('Kategoriename min. 2 Zeichen.');const slug=name.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');const{error}=await supabase.from('event_categories').insert({name,slug,sort_order:Number(d.sort_order)||50,is_active:true,created_by:state.user.id});if(error)throw error;f.reset();toast(`Kategorie "${name}" erstellt`,'ok');await loadData(true);}
     else if(f.id==='mass-bonus-form'){const cents=Math.round(parseEuro(d.amount)*100);if(Number.isNaN(cents)||cents<=0)throw new Error('Gültigen Betrag eingeben.');if(!confirm(`Wirklich je ${fmtEur(cents)} an Zielgruppe "${d.group}" auszahlen?`))return;const{data,error}=await supabase.rpc('admin_mass_wallet_bonus',{p_target_group:d.group,p_amount_cents:cents,p_note:d.note||'Admin-Bonus'});if(error)throw error;f.reset();toast(`Bonus an ${data} User ausgezahlt!`,'ok');await loadData(true);}
-    else if(f.id==='news-form'){if(!d.title?.trim()||!d.body?.trim())throw new Error('Titel & Text erforderlich.');const payload={title:d.title.trim(),summary:(d.summary||'').trim(),body:d.body.trim(),category:d.category||'Update',version_tag:(d.version_tag||'').trim()||null,image_url:safeUrl(d.image_url)||null,is_published:!!f.elements.is_published?.checked,is_pinned:!!f.elements.is_pinned?.checked,updated_at:new Date().toISOString()};const{error}=d.id?await supabase.from('app_news').update(payload).eq('id',d.id):await supabase.from('app_news').insert({...payload,author_id:state.user.id});if(error)throw error;closeModal();toast('News gespeichert','ok');await loadData(true);}
     else if(f.id==='org-app-form'){if(!d.brand_name?.trim()||d.brand_name.trim().length<2)return showErr('org-app-err','Veranstaltername min. 2 Zeichen.');if(!d.event_concept?.trim()||d.event_concept.trim().length<15)return showErr('org-app-err','Konzept min. 15 Zeichen.');const{error}=await supabase.rpc('submit_organizer_application',{p_brand_name:d.brand_name.trim(),p_experience:(d.experience||'').trim(),p_event_concept:d.event_concept.trim(),p_preferred_category:d.preferred_category||'Community',p_website_or_social:safeUrl(d.website_or_social)||(d.website_or_social||'').trim()||null});if(error)return showErr('org-app-err',fmtErr(error));closeModal();toast('Bewerbung eingereicht!','ok');await loadData(true);}
     else if(f.id==='org-review-form'){const comment=(d.admin_comment||'').trim();if(comment.length<3)return showErr('org-rev-err','Bitte einen kurzen Kommentar (min. 3 Zeichen) eingeben.');const ok=f.dataset.ok==='1';const{error}=await supabase.rpc('review_organizer_application',{p_app_id:f.dataset.id,p_approve:ok,p_admin_comment:comment});if(error)return showErr('org-rev-err',fmtErr(error));closeModal();toast(ok?'Bewerbung angenommen':'Bewerbung abgelehnt','ok');await loadData(true);}
     else if(f.id==='transfer-form'){const to=d.recipient?.trim(),cents=Math.round(parseEuro(d.amount)*100);if(!to||Number.isNaN(cents)||cents<=0)throw new Error('Empfänger & gültigen Betrag angeben.');const feeEur=fmtEur(transferFeeCents());if(!confirm(`Wirklich ${fmtEur(cents)} an "${to}" senden? (Zzgl. ${feeEur} Gebühr)`))return;const{data,error}=await supabase.rpc('transfer_wallet_balance',{p_recipient_identifier:to,p_amount_cents:cents});if(error)throw error;f.reset();toast(`${fmtEur(cents)} an ${data.recipient} gesendet!`,'ok');await loadData(true);}
