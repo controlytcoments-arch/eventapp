@@ -202,3 +202,21 @@ body.ultra-frame .avatar{box-shadow:0 0 0 3px #ffb020,0 0 0 6px #ef238c,0 8px 30
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.soon-card,.soon-bg,.soon-shimmer,.soon-pulse::after,.event-ultra .cover::after{animation:none!important}}
 @media print{header,nav,#banner-root,.no-print{display:none!important}.modal-backdrop{position:static;background:none}.modal-panel{max-height:none;box-shadow:none;max-width:100%}}
+/* --- V16: Top Buyer Board, Globale Member-Frames, Fast-Lane-Pass & Admin Tools --- */
+.avatar-ring-pro{box-shadow:0 0 0 2.5px #434dff,0 4px 14px rgba(67,77,255,.35)}
+.avatar-ring-vip{box-shadow:0 0 0 2.5px #ffb020,0 4px 16px rgba(255,176,32,.45)}
+.avatar-ring-ultra{box-shadow:0 0 0 2.5px #ffb020,0 0 0 5px #ef238c,0 6px 20px rgba(239,35,140,.45)}
+
+.buyer-card{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.85rem 1rem;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh1)}
+.buyer-card.top-1{border:2px solid #ffb020;background:linear-gradient(135deg,rgba(255,176,32,.1),rgba(239,35,140,.06))}
+.buyer-card.top-2{border:1.5px solid #94a3b8;background:linear-gradient(135deg,rgba(148,163,184,.08),transparent)}
+.buyer-card.top-3{border:1.5px solid #d97706;background:linear-gradient(135deg,rgba(217,119,6,.08),transparent)}
+.rank-badge{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:.88rem;flex-shrink:0;background:var(--surface-2);color:var(--ink)}
+.top-1 .rank-badge{background:linear-gradient(135deg,#ffb020,#ef238c);color:#fff;box-shadow:0 4px 14px rgba(255,176,32,.4)}
+.top-2 .rank-badge{background:linear-gradient(135deg,#cbd5e1,#64748b);color:#fff}
+.top-3 .rank-badge{background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff}
+.buyer-bar{height:5px;border-radius:999px;background:var(--surface-3);overflow:hidden;margin-top:.32rem;min-width:120px}
+.buyer-bar>span{display:block;height:100%;background:var(--grad-cta);border-radius:999px}
+
+.pass-banner{width:100%;padding:.48rem .75rem;border-radius:10px;font-size:.76rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--grad-cta);display:flex;align-items:center;justify-content:center;gap:.35rem}
+.fee-box{padding:.65rem .8rem;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);font-size:.81rem;display:flex;flex-direction:column;gap:.2rem}
